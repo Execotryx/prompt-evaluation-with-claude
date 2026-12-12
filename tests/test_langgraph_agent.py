@@ -1,6 +1,5 @@
 import json
 import os
-import sqlite3
 import tempfile
 import unittest
 import zipfile
@@ -184,7 +183,9 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertEqual(final_state.get("best_score"), 6.0)
         self.assertEqual(final_state.get("best_dataset"), refined_dataset)
 
-    def test_demo_mode_runs_full_refinement_without_claude_client(self):
+    def test_demo_mode_runs_full_refinement_without_claude_client(self) -> None:
+        # A stale demo copy must not short-circuit the checked-in refinement sequence.
+        self.write_json(main.DEMO_EVALUATION_FILE, results(10.0))
         refined_dataset = [{"task": "Task A", "solution_criteria": "Real refined criteria"}]
         refined_results = results(8.0)
         source_dataset = self.write_json("source_evaluation_dataset.json", DATASET)
@@ -356,11 +357,16 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertEqual(manifest["error"], "RuntimeError: simulated failure")
         self.assertTrue(Path(result["archive_path"] or "").exists())
 
-    def test_demo_main_does_not_create_live_run_directory(self):
+    def test_demo_main_does_not_create_live_run_directory(self) -> None:
         runs_root = self.root / "runs"
-        with patch.object(main, "build_prompt_evaluation_agent", side_effect=lambda checkpoint_db: FakeMainGraph()):
+        demo = main.RunArtifactPaths.in_directory(self.root, prefix="demo_")
+        with (
+            patch.object(main, "DEMO_ARTIFACTS", demo),
+            patch.object(main, "build_prompt_evaluation_agent", return_value=FakeMainGraph()),
+        ):
             result = main.main(demo_mode=True, runs_root=str(runs_root))
 
+        self.assertTrue(demo.evaluation.is_file())
         self.assertIsNone(result["run_id"])
         self.assertIsNone(result["archive_path"])
         self.assertFalse(runs_root.exists())
@@ -556,28 +562,22 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertEqual(final_state["stop_reason"], "max_iterations")
         self.assertIsNone(final_state.get("last_error"))
 
-    def test_latest_checkpoint_error_recovers_non_empty_write(self):
+    def test_latest_checkpoint_error_recovers_non_empty_write(self) -> None:
         checkpoint_db = str(self.root / "checkpoints.sqlite")
-        graph = main.build_prompt_evaluation_agent(checkpoint_db)
-        try:
-            value_type, value = graph.checkpointer.serde.dumps_typed("RuntimeError: boom")
-        finally:
-            graph.checkpointer.conn.close()
-        conn = sqlite3.connect(checkpoint_db)
-        try:
-            conn.execute(
-                """
-                INSERT INTO writes
-                    (thread_id, checkpoint_ns, checkpoint_id, task_id, idx, channel, type, value)
-                VALUES (?, '', ?, ?, ?, ?, ?, ?)
-                """,
-                ("error-history-thread", "checkpoint-1", "task-1", 1, "last_error", value_type, value),
+        with main.SqliteSaver.from_conn_string(checkpoint_db) as saver:
+            saver.put_writes(
+                {"configurable": {"thread_id": "error-history-thread", "checkpoint_ns": "", "checkpoint_id": "1"}},
+                [
+                    ("last_error", "older"),
+                    ("last_error", "RuntimeError: boom"),
+                    ("last_error", ""),
+                    ("last_error", None),
+                ],
+                task_id="task-1",
             )
-            conn.commit()
-        finally:
-            conn.close()
 
         self.assertEqual(main._latest_checkpoint_error(checkpoint_db, "error-history-thread"), "RuntimeError: boom")
+        self.assertIsNone(main._latest_checkpoint_error(checkpoint_db, "other-thread"))
 
     def test_sqlite_checkpoint_persists_final_state(self):
         checkpoint_db = str(self.root / "checkpoints.sqlite")

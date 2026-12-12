@@ -22,25 +22,27 @@ MAX_STAGNATION_ITERATIONS : int
 BEST_DATASET_FILE : str
     File path where the highest-scoring dataset is persisted.
 """
-import os
-import math
 import argparse
-import sqlite3
+import math
+import os
 import re
+import sqlite3
 import uuid
-import anthropic
 from abc import ABC, abstractmethod
-from collections.abc import Hashable
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from dotenv import load_dotenv
+from functools import cached_property
+from json import loads
 from pathlib import Path
-from typing import Literal, Any, Protocol, TypeVar, TypedDict, cast
-from json import dumps, loads
-from tqdm import tqdm
-from langgraph.graph import END, START, StateGraph
+from typing import Any, Protocol, TypeVar, TypedDict, cast
+
+import anthropic
+from dotenv import load_dotenv
 from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.graph import END, START, StateGraph
+from tqdm import tqdm
+
 from run_storage import (
     BEST_DATASET_FILE,
     DATASET_FILE as INITIAL_DATASET_FILE,
@@ -53,7 +55,9 @@ from run_storage import (
     RunArtifactPaths,
     create_run_archive,
     load_manifest,
+    read_json,
     utc_timestamp,
+    write_json,
     write_manifest,
 )
 
@@ -96,19 +100,26 @@ class ClaudeClient:
     independent requests to avoid accumulating irrelevant context.
     """
 
-    @property
+    @cached_property
     def api_key(self) -> str:
-        """str: The Anthropic API key, resolved lazily from the ``ANTHROPIC_API_KEY`` environment variable."""
-        if not self.__api_key:
-            key: str | None = os.getenv("ANTHROPIC_API_KEY")
-            if key is not None:
-                self.__api_key = key
-        return self.__api_key
+        """Read the Anthropic API key only when a request needs it.
 
-    @property
+        Returns:
+            The configured key for live requests.
+
+        Raises:
+            RuntimeError: If no API key is configured.
+        """
+        load_dotenv()
+        key: str | None = os.getenv("ANTHROPIC_API_KEY")
+        if not key:
+            raise RuntimeError("Set ANTHROPIC_API_KEY in the environment or .env to make live requests.")
+        return key
+
+    @cached_property
     def client(self) -> anthropic.Anthropic:
-        """anthropic.Anthropic: The underlying Anthropic client used to make API calls."""
-        return self.__client
+        """Create one SDK client on the first cache miss."""
+        return anthropic.Anthropic(api_key=self.api_key)
 
     @property
     def messages(self) -> list[anthropic.types.MessageParam]:
@@ -116,42 +127,14 @@ class ClaudeClient:
         return self.__messages
 
     def __init__(self, model: str = MODEL) -> None:
-        """Initialise the client, loading ``ANTHROPIC_API_KEY`` from the environment.
+        """Initialise conversation history without opening an HTTP client.
 
         Args:
             model (str): Model ID to use for all calls made through this client.
                 Defaults to the module-level ``MODEL`` constant.
         """
-        load_dotenv()
-        self.__api_key: str = ""
         self.__model: str = model
-        self.__client: anthropic.Anthropic = anthropic.Anthropic(api_key=self.api_key)
         self.__messages: list[anthropic.types.MessageParam] = []
-
-    def __add_message(self, role: Literal["user", "assistant"], content: str) -> None:
-        """Append a message with the given role to the conversation history.
-
-        Args:
-            role (Literal["user", "assistant"]): The role of the message sender.
-            content (str): The message text.
-        """
-        self.messages.append(anthropic.types.MessageParam(role=role, content=content))
-
-    def _add_user_message(self, content: str) -> None:
-        """Append a user-role message to the conversation history.
-
-        Args:
-            content (str): The user message text.
-        """
-        self.__add_message(role="user", content=content)
-
-    def _add_assistant_message(self, content: str) -> None:
-        """Append an assistant-role message to the conversation history.
-
-        Args:
-            content (str): The assistant message text.
-        """
-        self.__add_message(role="assistant", content=content)
 
     def reset(self) -> None:
         """Clear the conversation history.
@@ -161,12 +144,11 @@ class ClaudeClient:
         """
         self.__messages = []
 
-    def ask(self, question: str, token_multiplier: float = 1.0, temperature: float = 0.0, **kwargs: Any) -> str:
+    def ask(self, question: str, token_multiplier: float = 1.0, **kwargs: Any) -> str:
         """Send a message and return the model's text response.
 
-        The question is appended to the conversation history before the API
-        call, and the assistant's reply is appended afterwards, so subsequent
-        calls continue the same conversation.
+        Only completed turns enter the conversation history. Preserve all
+        assistant blocks for follow-up requests, including thinking blocks.
 
         Args:
             question (str): The user message to send.
@@ -174,34 +156,27 @@ class ClaudeClient:
                 produce the actual ``max_tokens`` value sent to the API.
                 The result is rounded up to the nearest integer, so fractional
                 multipliers are safe to use.
-            temperature (float): Sampling temperature (0.0 = deterministic).
             **kwargs (Any): Additional parameters forwarded to ``messages.create()``,
                 e.g. ``output_config`` for structured output. ``stream`` is
                 silently removed if present.
 
         Returns:
-            str: The text content of the first content block in the response.
+            str: The combined text blocks in the response.
 
         Raises:
-            RuntimeError: If the model's response was cut off due to hitting
-                ``max_tokens``.
+            RuntimeError: If credentials are missing or the response is
+                incomplete, refused, or lacks text.
         """
-        self._add_user_message(content=question.strip())
-
+        user_message: anthropic.types.UserMessageParam = {"role": "user", "content": question.strip()}
         max_tokens: int = math.ceil(MAX_TOKENS * token_multiplier)
-
-        params: dict[str, Any] = {
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "messages": self.messages,
-            "model": self.__model,
-        }
-
         kwargs.pop("stream", None)
-        if kwargs:
-            params.update(kwargs)
-
-        message: anthropic.types.Message = self.client.messages.create(**params, stream=False)
+        message: anthropic.types.Message = self.client.messages.create(
+            model=self.__model,
+            max_tokens=max_tokens,
+            messages=[*self.messages, user_message],
+            stream=False,
+            **kwargs,
+        )
 
         if message.stop_reason == "max_tokens":
             raise RuntimeError(
@@ -209,9 +184,14 @@ class ClaudeClient:
                 f"Increase token_multiplier (current: {token_multiplier}, max_tokens: {max_tokens})."
             )
 
-        block: anthropic.types.TextBlock = message.content[0]  # type: ignore[assignment]
-        self._add_assistant_message(content=block.text)
-        return block.text
+        if message.stop_reason not in ("end_turn", "stop_sequence"):
+            raise RuntimeError(f"Claude did not complete the response (stop_reason={message.stop_reason!r}).")
+
+        text: str = "".join(block.text for block in message.content if block.type == "text")
+        if not text.strip():
+            raise RuntimeError("Claude returned no text.")
+        self.messages.extend((user_message, message.to_param()))
+        return text
 
 
 class BaseAgent(ABC):
@@ -248,12 +228,11 @@ class BaseAgent(ABC):
         ...
 
     @abstractmethod
-    def _build_output_config(self) -> dict[str, Any]:
+    def _build_output_config(self) -> anthropic.types.OutputConfigParam:
         """Build and return the structured-output config for a model call.
 
         Returns:
-            dict[str, Any]: A dict conforming to the ``output_config`` parameter
-            accepted by ``ClaudeClient.ask()``.
+            anthropic.types.OutputConfigParam: The Messages API output configuration.
         """
         ...
 
@@ -301,7 +280,7 @@ Example output:
 ]
 """
 
-    def _build_output_config(self) -> dict[str, Any]:
+    def _build_output_config(self) -> anthropic.types.OutputConfigParam:
         """Return the structured-output config enforcing the dataset schema."""
         return {
             "format": {
@@ -336,19 +315,17 @@ Example output:
             list[dict[str, Any]]: A list of dicts, each with ``"task"`` and
             ``"solution_criteria"`` keys.
         """
-        if not os.path.exists(self._output_file):
-            response: str = self.client.ask(
-                question=self._build_prompt(),
-                token_multiplier=token_multiplier,
-                output_config=self._build_output_config(),
-            )
-            with open(self._output_file, "w") as f:
-                f.write(dumps(loads(response), indent=4))
-        else:
-            with open(self._output_file, "r") as f:
-                response = f.read()
+        if os.path.exists(self._output_file):
+            return read_json(self._output_file)
 
-        return loads(response)
+        response: str = self.client.ask(
+            question=self._build_prompt(),
+            token_multiplier=token_multiplier,
+            output_config=self._build_output_config(),
+        )
+        dataset: list[dict[str, Any]] = loads(response)
+        write_json(self._output_file, dataset)
+        return dataset
 
 
 class SolutionGenerator(BaseAgent):
@@ -396,7 +373,7 @@ class SolutionGenerator(BaseAgent):
             f"Think step by step and follow the solution criteria strictly."
         )
 
-    def _build_output_config(self) -> dict[str, Any]:
+    def _build_output_config(self) -> anthropic.types.OutputConfigParam:
         """Return the structured-output config enforcing the solution schema."""
         return {
             "format": {
@@ -458,16 +435,14 @@ class SolutionGenerator(BaseAgent):
             list[dict[str, str]]: A list of dicts, each with ``"task"`` and ``"solution"`` keys.
         """
         if os.path.exists(self._output_file):
-            with open(self._output_file, "r") as f:
-                return loads(f.read())
+            return read_json(self._output_file)
 
         solutions: list[dict[str, str]] = [
             self._solve_task(item["task"], item["solution_criteria"], token_multiplier)
             for item in tqdm(eval_dataset, desc="Generating solutions", unit="task")
         ]
 
-        with open(self._output_file, "w") as f:
-            f.write(dumps(solutions, indent=4))
+        write_json(self._output_file, solutions)
 
         return solutions
 
@@ -538,7 +513,7 @@ Example response shape:
 }}
     """
 
-    def _build_output_config(self) -> dict[str, Any]:
+    def _build_output_config(self) -> anthropic.types.OutputConfigParam:
         """Return the structured-output config enforcing the evaluation schema."""
         return {
             "format": {
@@ -626,8 +601,7 @@ Example response shape:
             and ``"weaknesses"`` (list[str]).
         """
         if os.path.exists(self._output_file):
-            with open(self._output_file, "r") as f:
-                return loads(f.read())
+            return read_json(self._output_file)
 
         solution_map: dict[str, str] = {s["task"]: s["solution"] for s in solutions}
 
@@ -637,8 +611,7 @@ Example response shape:
             if item["task"] in solution_map
         ]
 
-        with open(self._output_file, "w") as f:
-            f.write(dumps(evaluation_results, indent=4))
+        write_json(self._output_file, evaluation_results)
 
         return evaluation_results
 
@@ -714,7 +687,7 @@ Instructions:
 * Return the rewritten criteria as a Markdown bulleted list and nothing else.
 """
 
-    def _build_output_config(self) -> dict[str, Any]:
+    def _build_output_config(self) -> anthropic.types.OutputConfigParam:
         """Return the structured-output config enforcing the refined criteria schema.
 
         Only ``solution_criteria`` is present — the task is never part of the
@@ -796,8 +769,7 @@ Instructions:
             and ``"solution_criteria"`` keys, in the same order as ``eval_dataset``.
         """
         if os.path.exists(self._output_file):
-            with open(self._output_file, "r") as f:
-                return loads(f.read())
+            return read_json(self._output_file)
 
         weakness_map: dict[str, list[str]] = {
             r["task"]: r["weaknesses"]
@@ -812,8 +784,7 @@ Instructions:
             for item in tqdm(eval_dataset, desc="Refining tasks", unit="task")
         ]
 
-        with open(self._output_file, "w") as f:
-            f.write(dumps(refined, indent=4))
+        write_json(self._output_file, refined)
 
         return refined
 
@@ -847,8 +818,7 @@ def _save_best_dataset(dataset: list[dict[str, str]], output_file: str = BEST_DA
     Returns:
         None.
     """
-    with open(output_file, "w") as f:
-        f.write(dumps(dataset, indent=4))
+    write_json(output_file, dataset)
 
 
 class AgentState(TypedDict, total=False):
@@ -1097,58 +1067,37 @@ def _validate_evaluation_results(results: Any) -> list[dict[str, Any]]:
     return records
 
 
-def _load_or_create_json(output_file: str, payload: Any) -> Any:
-    """Load a JSON artifact if present, otherwise write and return a default payload.
-
-    Args:
-        output_file (str): Artifact path to read or create.
-        payload (Any): JSON-serializable fallback payload.
-
-    Returns:
-        Any: Existing decoded JSON or the fallback payload after it is written.
-    """
-    if os.path.exists(output_file):
-        with open(output_file, "r") as f:
-            return loads(f.read())
-
-    with open(output_file, "w") as f:
-        f.write(dumps(payload, indent=4))
-    return payload
-
-
-def _load_demo_source(source_file: str) -> Any:
-    """Load a checked-in artifact produced by a real AI run.
-
-    Args:
-        source_file (str): Real-run artifact path to load.
-
-    Returns:
-        Any: Decoded JSON artifact.
-
-    Raises:
-        FileNotFoundError: If the required real-run artifact is missing.
-    """
-    if not os.path.exists(source_file):
-        raise FileNotFoundError(f"Demo mode requires real-run artifact: {source_file}")
-    with open(source_file, "r") as f:
-        return loads(f.read())
-
-
 def _replay_demo_artifact(
     source_file: str,
     output_file: str,
     validator: Callable[[Any], ValidatedArtifact],
 ) -> ValidatedArtifact:
-    """Replay, cache, and validate one checked-in real-run artifact."""
-    payload: Any = _load_demo_source(source_file)
-    return validator(_load_or_create_json(output_file, payload))
+    """Refresh the demo copy from the checked-in fixture on every replay.
+
+    Args:
+        source_file: Checked-in artifact to replay.
+        output_file: Generated demo copy, which may contain stale results.
+        validator: Validator for the artifact's record type.
+
+    Returns:
+        The validated fixture for the current graph stage.
+
+    Raises:
+        FileNotFoundError: If the required real-run artifact is missing.
+        ValueError: If the fixture is invalid.
+    """
+    if not os.path.exists(source_file):
+        raise FileNotFoundError(f"Demo mode requires real-run artifact: {source_file}")
+    payload: ValidatedArtifact = validator(read_json(source_file))
+    write_json(output_file, payload)
+    return payload
 
 
 def _demo_dataset(output_file: str) -> list[dict[str, str]]:
     """Replay the initial dataset from a real AI run.
 
     Args:
-        output_file (str): Artifact path used for demo cache behavior.
+        output_file (str): Destination for the generated demo copy.
 
     Returns:
         list[dict[str, str]]: Validated AWS coding task records.
@@ -1160,7 +1109,7 @@ def _demo_solutions(output_file: str, iteration: int | None = None) -> list[dict
     """Replay initial or refined solutions from a real AI run.
 
     Args:
-        output_file (str): Artifact path used for demo cache behavior.
+        output_file (str): Destination for the generated demo copy.
         iteration (int | None): Refined iteration number, or ``None`` for the
             initial solutions.
 
@@ -1182,7 +1131,7 @@ def _demo_evaluation_results(
     """Replay initial or refined evaluation results from a real AI run.
 
     Args:
-        output_file (str): Artifact path used for demo cache behavior.
+        output_file (str): Destination for the generated demo copy.
         iteration (int | None): Refined iteration number, or ``None`` for the
             initial evaluation.
 
@@ -1201,7 +1150,7 @@ def _demo_refined_dataset(output_file: str, iteration: int) -> list[dict[str, st
     """Replay one refined dataset from a real AI run.
 
     Args:
-        output_file (str): Artifact path used for demo cache behavior.
+        output_file (str): Destination for the generated demo copy.
         iteration (int): Refined iteration number to replay.
 
     Returns:
@@ -1729,65 +1678,6 @@ def _route_after_token_correction(state: AgentState) -> str:
 # Checkpoint history helpers.
 
 
-def _ensure_sqlite_metadata_serializer(checkpointer: SqliteSaver) -> None:
-    """Patch older sqlite checkpointers to work with newer LangGraph serializers.
-
-    Args:
-        checkpointer (SqliteSaver): SQLite checkpointer used by the compiled graph.
-
-    Returns:
-        None.
-    """
-    serializer: Any = checkpointer.jsonplus_serde
-    if hasattr(serializer, "dumps") and hasattr(serializer, "loads"):
-        return
-
-    def dump_metadata(value: Any) -> bytes:
-        """Serialize checkpoint metadata to bytes.
-
-        Args:
-            value (Any): JSON-serializable metadata value.
-
-        Returns:
-            bytes: UTF-8 encoded JSON metadata.
-        """
-        return dumps(value).encode("utf-8")
-
-    def load_metadata(value: bytes | str) -> Any:
-        """Deserialize checkpoint metadata.
-
-        Args:
-            value (bytes | str): Metadata previously stored by ``dump_metadata``.
-
-        Returns:
-            Any: Decoded JSON metadata value.
-        """
-        if isinstance(value, bytes):
-            value = value.decode("utf-8")
-        return loads(value)
-
-    serializer.dumps = dump_metadata  # type: ignore[attr-defined]
-    serializer.loads = load_metadata  # type: ignore[attr-defined]
-
-
-def _decode_checkpoint_write(value_type: str, value: bytes) -> Any:
-    """Decode a LangGraph checkpoint write value.
-
-    Args:
-        value_type (str): Serializer type stored in the SQLite ``writes`` table.
-        value (bytes): Serialized channel value from the SQLite ``writes`` table.
-
-    Returns:
-        Any: Decoded checkpoint channel value.
-    """
-    checkpointer: SqliteSaver = SqliteSaver(sqlite3.connect(":memory:"))
-    _ensure_sqlite_metadata_serializer(checkpointer)
-    try:
-        return checkpointer.serde.loads_typed((value_type, value))
-    finally:
-        checkpointer.conn.close()
-
-
 def _latest_checkpoint_error(checkpoint_db: str, thread_id: str) -> str | None:
     """Return the latest non-empty error detail from checkpoint write history.
 
@@ -1802,28 +1692,22 @@ def _latest_checkpoint_error(checkpoint_db: str, thread_id: str) -> str | None:
     if not os.path.exists(checkpoint_db):
         return None
 
-    conn: sqlite3.Connection = sqlite3.connect(checkpoint_db)
+    query: str = """
+        SELECT type, value
+        FROM writes
+        WHERE thread_id = ?
+          AND channel = 'last_error'
+          AND length(value) > 0
+        ORDER BY rowid DESC
+    """
     try:
-        rows: list[tuple[str, bytes]] = conn.execute(
-            """
-            SELECT type, value
-            FROM writes
-            WHERE thread_id = ?
-              AND channel = 'last_error'
-              AND length(value) > 0
-            ORDER BY rowid DESC
-            """,
-            (thread_id,),
-        ).fetchall()
+        with SqliteSaver.from_conn_string(checkpoint_db) as saver:
+            for value_type, value in saver.conn.execute(query, (thread_id,)):
+                decoded: Any = saver.serde.loads_typed((value_type, value))
+                if isinstance(decoded, str) and decoded:
+                    return decoded
     except sqlite3.Error:
         return None
-    finally:
-        conn.close()
-
-    for value_type, value in rows:
-        decoded: Any = _decode_checkpoint_write(value_type, value)
-        if isinstance(decoded, str) and decoded:
-            return decoded
     return None
 
 
@@ -1935,10 +1819,7 @@ def _compile_graph(workflow: StateGraph, checkpoint_db: str) -> Any:
         Any: Compiled LangGraph application.
     """
     conn: sqlite3.Connection = sqlite3.connect(checkpoint_db, check_same_thread=False)
-    checkpointer: SqliteSaver = SqliteSaver(conn)
-    _ensure_sqlite_metadata_serializer(checkpointer)
-    checkpointer.setup()
-    return workflow.compile(checkpointer=checkpointer)
+    return workflow.compile(checkpointer=SqliteSaver(conn))
 
 
 def build_prompt_evaluation_agent(checkpoint_db: str = DEFAULT_CHECKPOINT_DB) -> Any:
