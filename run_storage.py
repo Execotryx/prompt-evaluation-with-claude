@@ -123,6 +123,28 @@ def parse_timestamp(value: Any) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def read_json(path: str | Path) -> Any:
+    """Read a UTF-8 JSON artifact.
+
+    Args:
+        path: Artifact to read.
+
+    Returns:
+        The decoded JSON value.
+    """
+    return loads(Path(path).read_text(encoding="utf-8"))
+
+
+def write_json(path: str | Path, payload: Any) -> None:
+    """Write a UTF-8 JSON artifact using the run's standard indentation.
+
+    Args:
+        path: Artifact to write.
+        payload: JSON-serializable value.
+    """
+    Path(path).write_text(dumps(payload, indent=4), encoding="utf-8")
+
+
 def write_manifest(path: Path, manifest: dict[str, Any]) -> None:
     """Write a run manifest with an updated timestamp.
 
@@ -131,7 +153,7 @@ def write_manifest(path: Path, manifest: dict[str, Any]) -> None:
         manifest (dict[str, Any]): Mutable manifest values to persist.
     """
     manifest["updated_at"] = utc_timestamp()
-    path.write_text(dumps(manifest, indent=4), encoding="utf-8")
+    write_json(path, manifest)
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
@@ -146,7 +168,7 @@ def load_manifest(path: Path) -> dict[str, Any]:
     Raises:
         ValueError: If the manifest does not contain a JSON object.
     """
-    manifest: Any = loads(path.read_text(encoding="utf-8"))
+    manifest: Any = read_json(path)
     if not isinstance(manifest, dict):
         raise ValueError(f"Run manifest must contain a JSON object: {path}")
     return manifest
