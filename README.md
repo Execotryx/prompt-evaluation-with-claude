@@ -162,6 +162,27 @@ uv run --locked python -m compileall -q main.py run_storage.py scripts tests
 uv run --locked python -m unittest discover -s tests
 ```
 
-The tests exercise the real Anthropic SDK with an in-memory HTTP transport. They also cover graph routing, live cache reuse, token correction, checkpoint recovery, demo replay, archives and cleanup. No API key is required.
+The default suite runs offline. It exercises the Anthropic SDK with an in-memory HTTP transport and covers graph routing, live cache reuse, token correction, checkpoint recovery, demo replay, archives and cleanup.
 
 See the [December 2026 maintenance notes](docs/maintenance-12-12-2026-20-09-16.md) for the dependency audit, API migration and compatibility checks.
+
+### Evaluator regression tests
+
+The [fixed cases](tests/fixtures/evaluator_cases.json) include correct, partial and incorrect submissions for CloudFormation Python, EC2 tag JSON and an S3 key regex. The offline test runs `PromptEvaluator.evaluate_prompts` with [recorded Claude replies](tests/fixtures/evaluator_results.json). It checks task matching, prompts, scores, feedback, cache reuse and failure handling.
+
+```bash
+uv run --locked python -m unittest discover -s tests -p test_prompt_evaluator.py -v
+```
+
+To run the same cases live, set `RUN_LIVE_EVALUATOR=1` for that command with `ANTHROPIC_API_KEY` configured. This makes **nine billable evaluations** and leaves the recorded replies unchanged. In PowerShell, use the following commands.
+
+```powershell
+$env:RUN_LIVE_EVALUATOR = '1'
+try {
+    uv run --locked python -m unittest discover -s tests -p test_prompt_evaluator.py -v
+} finally {
+    Remove-Item Env:\RUN_LIVE_EVALUATOR
+}
+```
+
+Live scores may vary. Each task must rank the correct answer above the partial answer and the partial answer above the incorrect one. The [run report](docs/evaluator-tests-12-12-2026-20-50-48.md) lists score bands, observed results and feedback limitations.

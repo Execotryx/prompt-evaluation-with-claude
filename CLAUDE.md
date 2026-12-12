@@ -38,9 +38,14 @@ uv run --locked python -m compileall -q main.py run_storage.py scripts tests
 
 # Unit tests
 uv run --locked python -m unittest discover -s tests
+
+# Replay the fixed evaluator cases offline
+uv run --locked python -m unittest discover -s tests -p test_prompt_evaluator.py -v
 ```
 
-Use the Python version from `.python-version` for development. Keep the Python 3.12 minimum in mind. Live requests use `ANTHROPIC_API_KEY` from the environment or `.env`. The demo and tests run without credentials.
+Use the Python version from `.python-version` for development. Keep the Python 3.12 minimum in mind. Live requests use `ANTHROPIC_API_KEY` from the environment or `.env`. The demo and default tests run without credentials.
+
+`tests/fixtures/evaluator_cases.json` contains three tasks with three submissions each. Offline tests replay `evaluator_results.json`. Setting `RUN_LIVE_EVALUATOR=1` enables nine billable calls against the same cases. Keep separate temporary caches per submission set and keep expected grades out of model prompts.
 
 ## Code Style
 
