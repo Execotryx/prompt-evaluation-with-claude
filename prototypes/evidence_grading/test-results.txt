@@ -1,0 +1,19 @@
+test_audit_covers_every_recorded_comment (test_evidence_grader.EvidenceTests.test_audit_covers_every_recorded_comment) ... ok
+test_determinism (test_evidence_grader.EvidenceTests.test_determinism) ... ok
+test_json_invalid_and_duplicates (test_evidence_grader.EvidenceTests.test_json_invalid_and_duplicates) ... ok
+test_json_reverse_order (test_evidence_grader.EvidenceTests.test_json_reverse_order) ... ok
+test_json_wrong_shape (test_evidence_grader.EvidenceTests.test_json_wrong_shape) ... ok
+test_nine_scores_and_rankings (test_evidence_grader.EvidenceTests.test_nine_scores_and_rankings) ... ok
+test_no_vacuous_regex_pass (test_evidence_grader.EvidenceTests.test_no_vacuous_regex_pass) ... ok
+test_python_alternate_and_constant (test_evidence_grader.EvidenceTests.test_python_alternate_and_constant) ... ok
+test_python_empty_not_missing (test_evidence_grader.EvidenceTests.test_python_empty_not_missing) ... ok
+test_python_unsupported_is_not_executed (test_evidence_grader.EvidenceTests.test_python_unsupported_is_not_executed) ... ok
+test_regex_controls (test_evidence_grader.EvidenceTests.test_regex_controls) ... ok
+test_regex_months_and_groups (test_evidence_grader.EvidenceTests.test_regex_months_and_groups) ... ok
+test_regex_unknown_abstains (test_evidence_grader.EvidenceTests.test_regex_unknown_abstains) ... ok
+test_registry_and_adapter (test_evidence_grader.EvidenceTests.test_registry_and_adapter) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.673s
+
+OK

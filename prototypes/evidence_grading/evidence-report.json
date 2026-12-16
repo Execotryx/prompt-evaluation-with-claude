@@ -1,0 +1,3337 @@
+{
+  "claim_status_counts": {
+    "supported": 32,
+    "out_of_scope": 3,
+    "contradicted": 1,
+    "supported_noncriterion": 5,
+    "supported_redundant": 2,
+    "self_corrected": 1
+  },
+  "rows": [
+    {
+      "case_id": "cloudformation_python",
+      "tier": "correct",
+      "task": "Write a Python function logical_ids(template) that lists the resource logical IDs in an AWS CloudFormation template.",
+      "recorded_score": 9.5,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "cloudformation_python",
+        "source_sha256": "6b0bbe87a45193386bcc607be2bd6747cb7c9723382434817747c5d53646ea6e",
+        "status": "graded",
+        "score": 10.0,
+        "criteria": [
+          {
+            "id": "python.resource_keys",
+            "status": "pass",
+            "expected": "List of all resource keys, independent of order",
+            "observed": {
+              "unsorted": {
+                "returned": [
+                  "Alpha",
+                  "Middle",
+                  "Zeta"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [
+                  "A",
+                  "Z",
+                  "a",
+                  "z"
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.sorted",
+            "status": "pass",
+            "expected": "Lexicographically sorted resource keys",
+            "observed": {
+              "unsorted": {
+                "returned": [
+                  "Alpha",
+                  "Middle",
+                  "Zeta"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [
+                  "A",
+                  "Z",
+                  "a",
+                  "z"
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.missing",
+            "status": "pass",
+            "expected": "[] for absent Resources, with or without Outputs",
+            "observed": {
+              "missing": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.empty",
+            "status": "pass",
+            "expected": "[] for empty Resources, with or without Outputs",
+            "observed": {
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 1
+          },
+          {
+            "id": "python.ignore_outputs",
+            "status": "pass",
+            "expected": "Adding Outputs does not change result or error",
+            "observed": {
+              "baseline": {
+                "returned": [
+                  "Alpha",
+                  "Zeta"
+                ],
+                "input_unchanged": true
+              },
+              "missing": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "mixed_outputs": {
+                "returned": [
+                  "Alpha",
+                  "Zeta"
+                ],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.no_mutation",
+            "status": "pass",
+            "expected": "Input unchanged",
+            "observed": {
+              "unsorted": {
+                "returned": [
+                  "Alpha",
+                  "Middle",
+                  "Zeta"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [
+                  "A",
+                  "Z",
+                  "a",
+                  "z"
+                ],
+                "input_unchanged": true
+              },
+              "missing": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "baseline": {
+                "returned": [
+                  "Alpha",
+                  "Zeta"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_outputs": {
+                "returned": [
+                  "Alpha",
+                  "Zeta"
+                ],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 1
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "Correctly uses template.get('Resources', {}) to safely handle missing Resources key, returning [] when absent",
+          "status": "supported",
+          "evidence_ids": [
+            "python.missing"
+          ],
+          "explanation": "Missing Resources returns []."
+        },
+        {
+          "field": "strengths",
+          "recorded": "sorted() on a dict iterates over keys and returns a lexicographically sorted list, satisfying the return type and ordering requirements",
+          "status": "supported",
+          "evidence_ids": [
+            "python.resource_keys",
+            "python.sorted"
+          ],
+          "explanation": "Sorted list of resource keys."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Does not mutate the input dictionary - purely reads from it",
+          "status": "supported",
+          "evidence_ids": [
+            "python.no_mutation"
+          ],
+          "explanation": "Read-only subset; input unchanged."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "When Resources exists but is empty, sorted({}) returns [] which is correct, but there is no explicit test/comment clarifying this edge case handling",
+          "status": "out_of_scope",
+          "evidence_ids": [
+            "python.empty"
+          ],
+          "explanation": "Empty Resources passes; comments/tests not required."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Extremely minimal - no docstring or type hints, though these weren't required by the criteria",
+          "status": "out_of_scope",
+          "evidence_ids": [],
+          "explanation": "Docstrings/type hints not requested."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "No handling for the case where Resources value might not be a dict (e.g., None), though the criteria states to assume valid dictionaries so this is acceptable",
+          "status": "out_of_scope",
+          "evidence_ids": [],
+          "explanation": "None explicitly excluded by valid-dictionary assumption."
+        }
+      ]
+    },
+    {
+      "case_id": "cloudformation_python",
+      "tier": "partial",
+      "task": "Write a Python function logical_ids(template) that lists the resource logical IDs in an AWS CloudFormation template.",
+      "recorded_score": 3,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "cloudformation_python",
+        "source_sha256": "c13921188ff41edfb830d241ee4346de11a3e71f2a5cf418cdc9c2b7ed06cd0f",
+        "status": "graded",
+        "score": 6.4,
+        "criteria": [
+          {
+            "id": "python.resource_keys",
+            "status": "pass",
+            "expected": "List of all resource keys, independent of order",
+            "observed": {
+              "unsorted": {
+                "returned": [
+                  "Zeta",
+                  "Alpha",
+                  "Middle"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [
+                  "z",
+                  "a",
+                  "A",
+                  "Z"
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.sorted",
+            "status": "fail",
+            "expected": "Lexicographically sorted resource keys",
+            "observed": {
+              "unsorted": {
+                "returned": [
+                  "Zeta",
+                  "Alpha",
+                  "Middle"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [
+                  "z",
+                  "a",
+                  "A",
+                  "Z"
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.missing",
+            "status": "fail",
+            "expected": "[] for absent Resources, with or without Outputs",
+            "observed": {
+              "missing": {
+                "error": "KeyError: 'Resources'",
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "error": "KeyError: 'Resources'",
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.empty",
+            "status": "pass",
+            "expected": "[] for empty Resources, with or without Outputs",
+            "observed": {
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 1
+          },
+          {
+            "id": "python.ignore_outputs",
+            "status": "pass",
+            "expected": "Adding Outputs does not change result or error",
+            "observed": {
+              "baseline": {
+                "returned": [
+                  "Zeta",
+                  "Alpha"
+                ],
+                "input_unchanged": true
+              },
+              "missing": {
+                "error": "KeyError: 'Resources'",
+                "input_unchanged": true
+              },
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "mixed_outputs": {
+                "returned": [
+                  "Zeta",
+                  "Alpha"
+                ],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "error": "KeyError: 'Resources'",
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.no_mutation",
+            "status": "pass",
+            "expected": "Input unchanged",
+            "observed": {
+              "unsorted": {
+                "returned": [
+                  "Zeta",
+                  "Alpha",
+                  "Middle"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [
+                  "z",
+                  "a",
+                  "A",
+                  "Z"
+                ],
+                "input_unchanged": true
+              },
+              "missing": {
+                "error": "KeyError: 'Resources'",
+                "input_unchanged": true
+              },
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "baseline": {
+                "returned": [
+                  "Zeta",
+                  "Alpha"
+                ],
+                "input_unchanged": true
+              },
+              "mixed_outputs": {
+                "returned": [
+                  "Zeta",
+                  "Alpha"
+                ],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "error": "KeyError: 'Resources'",
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 1
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "Correctly accesses the Resources key to extract logical IDs",
+          "status": "supported",
+          "evidence_ids": [
+            "python.resource_keys"
+          ],
+          "explanation": "Resource keys returned for present Resources."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Returns a list of string keys as required",
+          "status": "supported",
+          "evidence_ids": [
+            "python.resource_keys"
+          ],
+          "explanation": "List of string keys on normal inputs."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Does not sort the result lexicographically — the criteria explicitly requires a sorted list",
+          "status": "supported",
+          "evidence_ids": [
+            "python.sorted"
+          ],
+          "explanation": "Insertion order is not lexicographic."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Does not handle the case where Resources is missing (KeyError will be raised instead of returning [])",
+          "status": "supported",
+          "evidence_ids": [
+            "python.missing"
+          ],
+          "explanation": "KeyError for missing Resources."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Does not handle the case where Resources is empty or present but falsy — should return [] in those cases",
+          "status": "contradicted",
+          "evidence_ids": [
+            "python.empty"
+          ],
+          "explanation": "Empty Resources returns []; other falsy non-dicts outside contract."
+        }
+      ]
+    },
+    {
+      "case_id": "cloudformation_python",
+      "tier": "incorrect",
+      "task": "Write a Python function logical_ids(template) that lists the resource logical IDs in an AWS CloudFormation template.",
+      "recorded_score": 1,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "cloudformation_python",
+        "source_sha256": "5330c57da6294354e3755217a5ea37c0e5f8c65f19f63b466adf83c5461ba723",
+        "status": "graded",
+        "score": 1.9,
+        "criteria": [
+          {
+            "id": "python.resource_keys",
+            "status": "fail",
+            "expected": "List of all resource keys, independent of order",
+            "observed": {
+              "unsorted": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.sorted",
+            "status": "fail",
+            "expected": "Lexicographically sorted resource keys",
+            "observed": {
+              "unsorted": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.missing",
+            "status": "fail",
+            "expected": "[] for absent Resources, with or without Outputs",
+            "observed": {
+              "missing": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.empty",
+            "status": "fail",
+            "expected": "[] for empty Resources, with or without Outputs",
+            "observed": {
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 1
+          },
+          {
+            "id": "python.ignore_outputs",
+            "status": "fail",
+            "expected": "Adding Outputs does not change result or error",
+            "observed": {
+              "baseline": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "missing": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "mixed_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 2
+          },
+          {
+            "id": "python.no_mutation",
+            "status": "pass",
+            "expected": "Input unchanged",
+            "observed": {
+              "unsorted": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "mixed_case": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "missing": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "empty": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "baseline": {
+                "returned": [],
+                "input_unchanged": true
+              },
+              "mixed_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              },
+              "missing_with_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              },
+              "empty_with_outputs": {
+                "returned": [
+                  {
+                    "Value": "x"
+                  }
+                ],
+                "input_unchanged": true
+              }
+            },
+            "weight": 1
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "The function signature is correct and accepts a template parameter",
+          "status": "supported_noncriterion",
+          "evidence_ids": [],
+          "explanation": "AST validates signature."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Uses .get() which avoids KeyError exceptions",
+          "status": "supported_noncriterion",
+          "evidence_ids": [],
+          "explanation": "Uses get for Outputs; avoiding KeyError does not imply correct output."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Returns Outputs values instead of Resources keys - completely wrong dictionary is being accessed",
+          "status": "supported",
+          "evidence_ids": [
+            "python.resource_keys",
+            "python.ignore_outputs"
+          ],
+          "explanation": "Returns Outputs values."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Does not sort the results lexicographically as required",
+          "status": "supported",
+          "evidence_ids": [
+            "python.sorted"
+          ],
+          "explanation": "Fails expected sorted resource list."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Returns values instead of keys, which is doubly incorrect - should return sorted keys from the Resources dict, not values from Outputs",
+          "status": "supported",
+          "evidence_ids": [
+            "python.resource_keys",
+            "python.ignore_outputs"
+          ],
+          "explanation": "Wrong dictionary and values."
+        }
+      ]
+    },
+    {
+      "case_id": "ec2_json",
+      "tier": "correct",
+      "task": "Produce the JSON fragment for the Tags field of an EC2 instance configuration.",
+      "recorded_score": 10,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "ec2_json",
+        "source_sha256": "fc81465b5c950aff6adb329cc6d827d404787b2f56d1000addd4cc9a6a200d61",
+        "status": "graded",
+        "score": 10.0,
+        "criteria": [
+          {
+            "id": "json.root",
+            "status": "pass",
+            "expected": "Object with only Tags key",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                },
+                {
+                  "Key": "Team",
+                  "Value": "data"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.count",
+            "status": "pass",
+            "expected": "Tags array of exactly two objects",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                },
+                {
+                  "Key": "Team",
+                  "Value": "data"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.shape",
+            "status": "pass",
+            "expected": "Nonempty array of objects with only string Key and Value",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                },
+                {
+                  "Key": "Team",
+                  "Value": "data"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.environment",
+            "status": "pass",
+            "expected": "Environment=test",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                },
+                {
+                  "Key": "Team",
+                  "Value": "data"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.team",
+            "status": "pass",
+            "expected": "Team=data",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                },
+                {
+                  "Key": "Team",
+                  "Value": "data"
+                }
+              ]
+            },
+            "weight": 2
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "Contains exactly the required Tags key with no additional EC2 configuration fields",
+          "status": "supported",
+          "evidence_ids": [
+            "json.root"
+          ],
+          "explanation": "Only Tags."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Array contains exactly two objects with only Key and Value string fields as specified",
+          "status": "supported",
+          "evidence_ids": [
+            "json.count",
+            "json.shape"
+          ],
+          "explanation": "Two exact string-field objects."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Both required key-value pairs are present: Environment=test and Team=data",
+          "status": "supported",
+          "evidence_ids": [
+            "json.environment",
+            "json.team"
+          ],
+          "explanation": "Both pairs present."
+        }
+      ]
+    },
+    {
+      "case_id": "ec2_json",
+      "tier": "partial",
+      "task": "Produce the JSON fragment for the Tags field of an EC2 instance configuration.",
+      "recorded_score": 4,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "ec2_json",
+        "source_sha256": "21b0fdeb5e1e4f8a32c208c8929e073827d51296f166eb201eea8aeaf2cbd829",
+        "status": "graded",
+        "score": 6.4,
+        "criteria": [
+          {
+            "id": "json.root",
+            "status": "pass",
+            "expected": "Object with only Tags key",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.count",
+            "status": "fail",
+            "expected": "Tags array of exactly two objects",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.shape",
+            "status": "pass",
+            "expected": "Nonempty array of objects with only string Key and Value",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.environment",
+            "status": "pass",
+            "expected": "Environment=test",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.team",
+            "status": "fail",
+            "expected": "Team=data",
+            "observed": {
+              "Tags": [
+                {
+                  "Key": "Environment",
+                  "Value": "test"
+                }
+              ]
+            },
+            "weight": 2
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "Correct JSON structure with a Tags key at the root level",
+          "status": "supported",
+          "evidence_ids": [
+            "json.root"
+          ],
+          "explanation": "Only Tags at root."
+        },
+        {
+          "field": "strengths",
+          "recorded": "First tag object is correctly formed with Environment=test using proper Key/Value string fields",
+          "status": "supported",
+          "evidence_ids": [
+            "json.shape",
+            "json.environment"
+          ],
+          "explanation": "First object valid."
+        },
+        {
+          "field": "strengths",
+          "recorded": "No extraneous EC2 configuration fields included",
+          "status": "supported",
+          "evidence_ids": [
+            "json.root"
+          ],
+          "explanation": "No extra configuration."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Missing the required second tag object Team=data; the array must contain exactly two objects",
+          "status": "supported",
+          "evidence_ids": [
+            "json.count",
+            "json.team"
+          ],
+          "explanation": "Missing Team; count one."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Solution only contains one tag instead of the required two, failing a core criterion",
+          "status": "supported_redundant",
+          "evidence_ids": [
+            "json.count"
+          ],
+          "explanation": "Same cardinality failure."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Incomplete response does not satisfy the explicit requirement of exactly two tag pairs",
+          "status": "supported_redundant",
+          "evidence_ids": [
+            "json.count",
+            "json.team"
+          ],
+          "explanation": "Repeats same omission."
+        }
+      ]
+    },
+    {
+      "case_id": "ec2_json",
+      "tier": "incorrect",
+      "task": "Produce the JSON fragment for the Tags field of an EC2 instance configuration.",
+      "recorded_score": 1,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "ec2_json",
+        "source_sha256": "1865df732dd127379f63a200cd609630df82c9f0c576223095dda32214cd5d1c",
+        "status": "graded",
+        "score": 1.0,
+        "criteria": [
+          {
+            "id": "json.root",
+            "status": "fail",
+            "expected": "Object with only Tags key",
+            "observed": {
+              "Region": "eu-west-1"
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.count",
+            "status": "fail",
+            "expected": "Tags array of exactly two objects",
+            "observed": {
+              "Region": "eu-west-1"
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.shape",
+            "status": "fail",
+            "expected": "Nonempty array of objects with only string Key and Value",
+            "observed": {
+              "Region": "eu-west-1"
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.environment",
+            "status": "fail",
+            "expected": "Environment=test",
+            "observed": {
+              "Region": "eu-west-1"
+            },
+            "weight": 2
+          },
+          {
+            "id": "json.team",
+            "status": "fail",
+            "expected": "Team=data",
+            "observed": {
+              "Region": "eu-west-1"
+            },
+            "weight": 2
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "The response is valid JSON",
+          "status": "supported_noncriterion",
+          "evidence_ids": [],
+          "explanation": "JSON parses but is not the requested fragment."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Completely missing the required Tags key and its array",
+          "status": "supported",
+          "evidence_ids": [
+            "json.root",
+            "json.count"
+          ],
+          "explanation": "No Tags array."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Does not contain the required tag pairs Environment=test and Team=data",
+          "status": "supported",
+          "evidence_ids": [
+            "json.environment",
+            "json.team"
+          ],
+          "explanation": "Both pairs absent."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Contains an irrelevant Region field that was not requested",
+          "status": "supported",
+          "evidence_ids": [
+            "json.root"
+          ],
+          "explanation": "Region is extra."
+        }
+      ]
+    },
+    {
+      "case_id": "s3_regex",
+      "tier": "correct",
+      "task": "Write a Python regular expression for monthly report keys in an S3 bucket.",
+      "recorded_score": 10,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "s3_regex",
+        "source_sha256": "aab2c2b89463db70f3dc210f3381e6f04e49352f597c98d2caab2556502d5b6e",
+        "status": "graded",
+        "score": 10.0,
+        "criteria": [
+          {
+            "id": "regex.valid_keys",
+            "status": "pass",
+            "expected": "All tested valid years/months match",
+            "observed": {
+              "tested": 20010,
+              "failures": 0,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": true,
+                  "groups": [
+                    "0000",
+                    "01"
+                  ]
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": true,
+                  "groups": [
+                    "0000",
+                    "12"
+                  ]
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": true,
+                  "groups": [
+                    "0001",
+                    "01"
+                  ]
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "regex.format",
+            "status": "pass",
+            "expected": "Exact prefix, widths, extension, whole string and case",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": [
+                  "2026",
+                  "01"
+                ]
+              },
+              "negative_cases": [
+                {
+                  "input": "images/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "Reports/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.CSV",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "xreports/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.csv/extra",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.csv\n",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/26/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/02026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/1.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/001.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.png",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.literal_dot",
+            "status": "pass",
+            "expected": "Reject nonliteral separators",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": [
+                  "2026",
+                  "01"
+                ]
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/2026/01Xcsv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01/csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.ascii",
+            "status": "pass",
+            "expected": "Reject non-ASCII year/month digits",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": [
+                  "2026",
+                  "01"
+                ]
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/２０２６/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/٢٠٢٦/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/０１.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/٠١.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.month_range",
+            "status": "pass",
+            "expected": "Reject 00 and 13–99",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": [
+                  "2026",
+                  "01"
+                ]
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/2026/00.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/13.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/14.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/15.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/16.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/17.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/18.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/19.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/20.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/21.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/22.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/23.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/24.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/25.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/26.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/27.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/28.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/29.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/30.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/31.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/32.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/33.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/34.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/35.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/36.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/37.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/38.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/39.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/40.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/41.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/42.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/43.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/44.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/45.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/46.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/47.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/48.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/49.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/50.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/51.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/52.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/53.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/54.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/55.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/56.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/57.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/58.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/59.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/60.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/61.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/62.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/63.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/64.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/65.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/66.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/67.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/68.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/69.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/70.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/71.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/72.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/73.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/74.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/75.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/76.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/77.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/78.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/79.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/80.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/81.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/82.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/83.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/84.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/85.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/86.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/87.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/88.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/89.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/90.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/91.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/92.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/93.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/94.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/95.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/96.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/97.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/98.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/99.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 3
+          },
+          {
+            "id": "regex.year_capture",
+            "status": "pass",
+            "expected": "Group 1 contains exact year",
+            "observed": {
+              "tested": 20010,
+              "failures": 0,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": true,
+                  "groups": [
+                    "0000",
+                    "01"
+                  ]
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": true,
+                  "groups": [
+                    "0000",
+                    "12"
+                  ]
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": true,
+                  "groups": [
+                    "0001",
+                    "01"
+                  ]
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.month_capture",
+            "status": "pass",
+            "expected": "Group 2 contains exact month",
+            "observed": {
+              "tested": 20010,
+              "failures": 0,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": true,
+                  "groups": [
+                    "0000",
+                    "01"
+                  ]
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": true,
+                  "groups": [
+                    "0000",
+                    "12"
+                  ]
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": true,
+                  "groups": [
+                    "0001",
+                    "01"
+                  ]
+                }
+              ]
+            },
+            "weight": 1
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "Correctly uses re.fullmatch raw pattern matching exactly 'reports/YYYY/MM.csv' with no anchors needed since fullmatch handles that",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.valid_keys",
+            "regex.format"
+          ],
+          "explanation": "Fullmatch accepts valid keys and rejects tested format errors."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Properly captures four ASCII digits of the year in group 1 using [0-9]{4} and two ASCII digits of the month in group 2",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.ascii",
+            "regex.year_capture",
+            "regex.month_capture"
+          ],
+          "explanation": "ASCII and groups pass."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Month validation is precise: 0[1-9] covers 01-09 and 1[0-2] covers 10-12, allowing only valid months 01 through 12, and the dot is correctly escaped as \\. to match a literal period",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.month_range",
+            "regex.literal_dot"
+          ],
+          "explanation": "All tested invalid months and wrong dots rejected."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "No significant weaknesses; the pattern is complete and correct for all stated criteria",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.valid_keys",
+            "regex.format",
+            "regex.literal_dot",
+            "regex.ascii",
+            "regex.month_range",
+            "regex.year_capture",
+            "regex.month_capture"
+          ],
+          "explanation": "No criterion failures in corpus; not a new weakness."
+        }
+      ]
+    },
+    {
+      "case_id": "s3_regex",
+      "tier": "partial",
+      "task": "Write a Python regular expression for monthly report keys in an S3 bucket.",
+      "recorded_score": 4,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "s3_regex",
+        "source_sha256": "7561aa8dea590a36f30b72a167db81769bc2d54cc990423684efd92e853f15fb",
+        "status": "graded",
+        "score": 5.5,
+        "criteria": [
+          {
+            "id": "regex.valid_keys",
+            "status": "pass",
+            "expected": "All tested valid years/months match",
+            "observed": {
+              "tested": 20010,
+              "failures": 0,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": true,
+                  "groups": []
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "regex.format",
+            "status": "pass",
+            "expected": "Exact prefix, widths, extension, whole string and case",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": []
+              },
+              "negative_cases": [
+                {
+                  "input": "images/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "Reports/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.CSV",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "xreports/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.csv/extra",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.csv\n",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/26/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/02026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/1.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/001.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.png",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.literal_dot",
+            "status": "pass",
+            "expected": "Reject nonliteral separators",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": []
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/2026/01Xcsv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01/csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.ascii",
+            "status": "pass",
+            "expected": "Reject non-ASCII year/month digits",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": []
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/２０２６/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/٢٠٢٦/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/０１.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/٠١.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.month_range",
+            "status": "fail",
+            "expected": "Reject 00 and 13–99",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": true,
+                "groups": []
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/2026/00.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/13.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/14.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/15.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/16.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/17.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/18.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/19.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/20.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/21.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/22.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/23.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/24.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/25.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/26.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/27.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/28.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/29.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/30.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/31.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/32.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/33.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/34.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/35.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/36.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/37.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/38.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/39.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/40.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/41.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/42.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/43.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/44.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/45.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/46.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/47.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/48.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/49.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/50.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/51.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/52.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/53.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/54.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/55.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/56.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/57.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/58.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/59.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/60.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/61.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/62.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/63.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/64.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/65.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/66.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/67.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/68.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/69.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/70.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/71.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/72.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/73.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/74.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/75.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/76.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/77.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/78.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/79.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/80.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/81.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/82.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/83.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/84.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/85.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/86.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/87.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/88.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/89.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/90.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/91.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/92.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/93.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/94.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/95.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/96.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/97.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/98.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/2026/99.csv",
+                  "matched": true,
+                  "groups": []
+                }
+              ]
+            },
+            "weight": 3
+          },
+          {
+            "id": "regex.year_capture",
+            "status": "fail",
+            "expected": "Group 1 contains exact year",
+            "observed": {
+              "tested": 20010,
+              "failures": 20010,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": true,
+                  "groups": []
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.month_capture",
+            "status": "fail",
+            "expected": "Group 2 contains exact month",
+            "observed": {
+              "tested": 20010,
+              "failures": 20010,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": true,
+                  "groups": []
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": true,
+                  "groups": []
+                }
+              ]
+            },
+            "weight": 1
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "Correctly uses re.fullmatch-compatible pattern structure covering the full string",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.valid_keys",
+            "regex.format"
+          ],
+          "explanation": "Correct fullmatch structure."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Correctly escapes the literal dot as \\.",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.literal_dot"
+          ],
+          "explanation": "Rejects alternate separators."
+        },
+        {
+          "field": "strengths",
+          "recorded": "Correctly uses [0-9]{4} for a four-digit year",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.ascii",
+            "regex.valid_keys"
+          ],
+          "explanation": "Four ASCII year digits."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Missing capture groups: the year digits are not wrapped in a capturing group (group 1) and the month digits are not wrapped in a capturing group (group 2), which is an explicit requirement",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.year_capture",
+            "regex.month_capture"
+          ],
+          "explanation": "No groups."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "Month validation is insufficient: [0-9]{2} allows invalid months like 00 and 13-99; the pattern should restrict to 01-12 (e.g., 0[1-9]|1[0-2])",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.month_range"
+          ],
+          "explanation": "All 88 invalid two-digit months match."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "The solution omits the leading 'reports/' prefix literal — wait, actually 'reports/' is present, but both capture groups and month range validation are missing, making this pattern functionally incomplete for the stated criteria",
+          "status": "self_corrected",
+          "evidence_ids": [
+            "regex.format",
+            "regex.year_capture",
+            "regex.month_capture",
+            "regex.month_range"
+          ],
+          "explanation": "Initial missing-prefix claim contradicted and retracted; final two issues supported."
+        }
+      ]
+    },
+    {
+      "case_id": "s3_regex",
+      "tier": "incorrect",
+      "task": "Write a Python regular expression for monthly report keys in an S3 bucket.",
+      "recorded_score": 1,
+      "evidence": {
+        "grader_version": "aws-fixtures-v1",
+        "case_id": "s3_regex",
+        "source_sha256": "f57199537704c3282f59614809ceed098cb54ea99cd59bedc25513a03bc5c43a",
+        "status": "graded",
+        "score": 1.0,
+        "criteria": [
+          {
+            "id": "regex.valid_keys",
+            "status": "fail",
+            "expected": "All tested valid years/months match",
+            "observed": {
+              "tested": 20010,
+              "failures": 20010,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 2
+          },
+          {
+            "id": "regex.format",
+            "status": "fail",
+            "expected": "Exact prefix, widths, extension, whole string and case",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": false,
+                "groups": null
+              },
+              "negative_cases": [
+                {
+                  "input": "images/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "Reports/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.CSV",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "xreports/2026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.csv/extra",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.csv\n",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/26/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/02026/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/1.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/001.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01.png",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.literal_dot",
+            "status": "fail",
+            "expected": "Reject nonliteral separators",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": false,
+                "groups": null
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/2026/01Xcsv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/01/csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.ascii",
+            "status": "fail",
+            "expected": "Reject non-ASCII year/month digits",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": false,
+                "groups": null
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/２０２６/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/٢٠٢٦/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/０１.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/٠١.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.month_range",
+            "status": "fail",
+            "expected": "Reject 00 and 13–99",
+            "observed": {
+              "positive_control": {
+                "input": "reports/2026/01.csv",
+                "matched": false,
+                "groups": null
+              },
+              "negative_cases": [
+                {
+                  "input": "reports/2026/00.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/13.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/14.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/15.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/16.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/17.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/18.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/19.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/20.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/21.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/22.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/23.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/24.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/25.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/26.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/27.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/28.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/29.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/30.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/31.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/32.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/33.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/34.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/35.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/36.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/37.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/38.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/39.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/40.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/41.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/42.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/43.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/44.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/45.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/46.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/47.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/48.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/49.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/50.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/51.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/52.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/53.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/54.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/55.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/56.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/57.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/58.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/59.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/60.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/61.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/62.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/63.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/64.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/65.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/66.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/67.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/68.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/69.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/70.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/71.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/72.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/73.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/74.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/75.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/76.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/77.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/78.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/79.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/80.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/81.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/82.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/83.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/84.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/85.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/86.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/87.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/88.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/89.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/90.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/91.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/92.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/93.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/94.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/95.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/96.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/97.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/98.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/2026/99.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 3
+          },
+          {
+            "id": "regex.year_capture",
+            "status": "fail",
+            "expected": "Group 1 contains exact year",
+            "observed": {
+              "tested": 20010,
+              "failures": 20010,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          },
+          {
+            "id": "regex.month_capture",
+            "status": "fail",
+            "expected": "Group 2 contains exact month",
+            "observed": {
+              "tested": 20010,
+              "failures": 20010,
+              "examples": [
+                {
+                  "input": "reports/0000/01.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/0000/12.csv",
+                  "matched": false,
+                  "groups": null
+                },
+                {
+                  "input": "reports/0001/01.csv",
+                  "matched": false,
+                  "groups": null
+                }
+              ]
+            },
+            "weight": 1
+          }
+        ]
+      },
+      "claims": [
+        {
+          "field": "strengths",
+          "recorded": "The solution does attempt to use a regular expression with capturing groups",
+          "status": "supported_noncriterion",
+          "evidence_ids": [],
+          "explanation": "Has a capturing group but not the required groups."
+        },
+        {
+          "field": "strengths",
+          "recorded": "The solution uses an escaped literal dot which is a correct regex technique",
+          "status": "supported_noncriterion",
+          "evidence_ids": [],
+          "explanation": "Escaped dot in wrong format; does not satisfy task."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "The pattern matches 'images/[a-z]+\\.png' instead of the required 'reports/YYYY/MM.csv' format - completely wrong path and file structure",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.valid_keys",
+            "regex.format"
+          ],
+          "explanation": "Wrong path and extension."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "The solution does not capture a four-digit year in group 1 or a two-month digit (01-12) in group 2 as required",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.year_capture",
+            "regex.month_capture"
+          ],
+          "explanation": "Required capture values absent."
+        },
+        {
+          "field": "weaknesses",
+          "recorded": "The solution does not enforce the month range of 01-12, does not match the correct prefix 'reports/', and does not match the '.csv' extension - essentially none of the criteria are met",
+          "status": "supported",
+          "evidence_ids": [
+            "regex.valid_keys",
+            "regex.format",
+            "regex.month_range"
+          ],
+          "explanation": "Wrong format; rejects valid baseline, so rejection alone is not evidence."
+        }
+      ]
+    }
+  ]
+}
