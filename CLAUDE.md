@@ -5,32 +5,47 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-# Install dependencies (uses uv)
-uv sync
+# Install the locked dependencies and development tools with uv
+uv sync --locked
 
 # Run the LangGraph agent with defaults (score 9.5, 10 iterations, stagnation 3)
-python main.py
+uv run --locked python main.py
+
+# Run the deterministic no-AI refinement demo
+uv run --locked python main.py --demo
+
+# Resume an isolated live run
+uv run --locked python main.py --resume-run-id 20260606T143000Z-a1b2c3d4
+
+# Preview/delete live-run folders older than 24 hours
+uv run --locked python scripts/cleanup_runs.py --dry-run
+uv run --locked python scripts/cleanup_runs.py
 
 # Run with custom stopping limits
-python main.py --score 9.0 --iterations 5 --stagnation 2
+uv run --locked python main.py --score 9.0 --iterations 5 --stagnation 2
 
 # Use a specific checkpoint thread / SQLite database
-python main.py --thread-id prompt-evaluation-dev --checkpoint-db langgraph_checkpoints.sqlite
+uv run --locked python main.py --thread-id prompt-evaluation-dev --checkpoint-db langgraph_checkpoints.sqlite
 
 # Increase one stage's model output budget
-python main.py --refinement-token-multiplier 4.0
+uv run --locked python main.py --refinement-token-multiplier 4.0
 
 # Static type check
-uv run --python C:\Users\Execotryx\AppData\Local\Programs\Python\Python313\python.exe pyright
+uv run --locked pyright
 
 # Compile check
-uv run --python C:\Users\Execotryx\AppData\Local\Programs\Python\Python313\python.exe python -m py_compile main.py tests\test_langgraph_agent.py
+uv run --locked python -m compileall -q main.py run_storage.py scripts tests
 
 # Unit tests
-uv run --python C:\Users\Execotryx\AppData\Local\Programs\Python\Python313\python.exe python -m unittest discover -s tests
+uv run --locked python -m unittest discover -s tests
+
+# Replay the fixed evaluator cases offline
+uv run --locked python -m unittest discover -s tests -p test_prompt_evaluator.py -v
 ```
 
-Requires `ANTHROPIC_API_KEY` in a `.env` file.
+Use the Python version from `.python-version` for development. Keep the Python 3.12 minimum in mind. Live requests use `ANTHROPIC_API_KEY` from the environment or `.env`. The demo and default tests run without credentials.
+
+`tests/fixtures/evaluator_cases.json` contains three tasks with three submissions each. Offline tests replay `evaluator_results.json`. Setting `RUN_LIVE_EVALUATOR=1` enables nine billable calls against the same cases. Keep separate temporary caches per submission set and keep expected grades out of model prompts.
 
 ## Code Style
 
@@ -42,7 +57,7 @@ Keep refactors conservative. Prefer explicit typed state updates over dynamic di
 
 ## Architecture
 
-Single-file LangGraph agent ([main.py](main.py)) implementing an iterative prompt evaluation loop for AWS coding tasks. LangGraph owns orchestration, deterministic routing, checkpoint persistence, retry routing, and final state reporting. The model-call helper classes remain small wrappers around the Anthropic client.
+The LangGraph agent and model-call helpers live in [main.py](main.py). The agent and cleanup script share [run_storage.py](run_storage.py) for artifact names, run paths, UTF-8 JSON I/O, manifest timestamps and archive creation.
 
 The graph flow:
 
@@ -59,35 +74,38 @@ The graph flow:
 
 Each refinement iteration writes numbered files (`refined_dataset_N.json`, `refined_solutions_N.json`, `refined_evaluation_results_N.json`). The best-scoring dataset is always saved to `best_dataset.json`.
 
+Demo mode (`--demo`) replays the real-run artifacts stored in `demo_data/` and never constructs `ClaudeClient`. It reads the initial files and each numbered refinement round from that folder, writes isolated root-level demo-prefixed copies (`demo_evaluation_dataset.json`, `demo_solutions.json`, `demo_evaluation_results.json`, `demo_refined_dataset_N.json`, `demo_refined_solutions_N.json`, `demo_refined_evaluation_results_N.json`, `demo_best_dataset.json`), and defaults to thread `prompt-evaluation-demo` with checkpoint database `demo_langgraph_checkpoints.sqlite`.
+
+Every live API invocation creates `runs/<run-id>/` and stores all artifacts plus the default checkpoint there. Finalized successful and failed runs contain `run_manifest.json` and `artifacts.zip`. Core link generation is abstracted behind `DownloadLinkProvider`; the CLI adapts `--download-base-url` or `DOWNLOAD_BASE_URL` into `BaseUrlDownloadLinkProvider`. Use `--resume-run-id` to reopen an existing run. `scripts/cleanup_runs.py` removes all direct-child run folders older than 24 hours by default and supports `--dry-run`.
+
+Keep storage behavior centralized: use `RunArtifactPaths` for normal/demo layouts, `run_storage.py` for manifest/archive operations, `_finalize_live_run(...)` for all live-run outcomes, and `_replay_demo_artifact(...)` for checked-in demo fixture replay.
+
 The graph stops when the mean score reaches `--score`, `--iterations` is exhausted, or `--stagnation` consecutive non-improving iterations occur. Each iteration always refines from the **best-scoring dataset so far**, not the most recent one.
 
 If a model call fails because the response was truncated with `stop_reason='max_tokens'`, the graph routes through `apply_token_multiplier_correction`. That node increases only the failed stage's token multiplier by exactly `1.0`, clears the error, and retries the failed stage until `--max-token-corrections` is reached.
 
 ### Key Classes And Helpers
 
-- **ClaudeClient** - thin wrapper around the Anthropic Messages API; maintains per-instance conversation history; call `reset()` between independent requests; raises `RuntimeError` on truncated responses (`stop_reason == "max_tokens"`)
+- **ClaudeClient** creates the SDK client lazily. It keeps successful turns with `message.to_param()` and returns only text blocks. Call `reset()` between independent requests.
 - **BaseAgent** - abstract base requiring subclasses to implement `_build_prompt(**kwargs)` and `_build_output_config()`
 - **EvaluationDatasetGenerator**, **SolutionGenerator**, **PromptEvaluator**, **TaskRefiner** - model-call wrappers with structured JSON output schemas
 - **AgentState** - LangGraph `TypedDict` carrying datasets, solutions, evaluation results, best score, counters, token multipliers, artifact paths, current stage, retry stage, errors, and stop reason
+- **RunArtifactPaths** - shared definition of run artifact, checkpoint, manifest, and archive paths
+- **PipelineConfig** - typed CLI configuration passed through the CLI adapter
 - **_stage_success(...)** and **_node_error(...)** - centralize successful and failed node state updates
 - **_generate_solutions_node(...)** and **_evaluate_solutions_node(...)** - shared helpers for initial and refined solution/evaluation nodes
+- **_finalize_live_run(...)** and **_replay_demo_artifact(...)** - centralize live finalization and demo replay
 - **build_prompt_evaluation_agent(checkpoint_db)** - builds and compiles the LangGraph app using a SQLite checkpointer
 
-All model-call helpers use structured JSON output via `output_config` (passes `betas=["output-128k-2025-02-19"]` and a JSON schema to the API).
+Use the Anthropic v2 Messages API with role-specific message dictionaries and `output_config.format` for JSON schemas. Omit sampling parameters and legacy beta headers. `tests/test_claude_client.py` runs SDK requests against a mock HTTP transport.
 
 ### Caching Behavior
 
-Every model-backed helper checks whether its output file exists before calling the model. If the file is present, it is loaded directly and the API call is skipped. To force a stage to re-run, delete its output file:
+Live stages reuse JSON artifacts in the selected run directory. A fresh invocation gets a new run ID and checkpoint thread by default. Use `--resume-run-id` to reuse an existing run. If an output needs regenerating, account for downstream cached results that depend on it.
 
-```bash
-# Re-run evaluation only
-del evaluation_results.json
+Demo mode validates the fixtures in `demo_data/` and refreshes each generated `demo_*.json` copy as the stage runs. Keep tests isolated by pointing `DEMO_ARTIFACTS` at a temporary directory when calling `main(demo_mode=True)`.
 
-# Re-run a specific refinement iteration
-del refined_dataset_1.json refined_solutions_1.json refined_evaluation_results_1.json
-```
-
-LangGraph also stores orchestration state in `langgraph_checkpoints.sqlite` by default. Use a new `--thread-id` for a fresh checkpoint thread when needed.
+Let `SqliteSaver` initialize and migrate its own tables. Use its typed serializer for checkpoint writes and close the connection when finished.
 
 ### Models And Token Budgets
 

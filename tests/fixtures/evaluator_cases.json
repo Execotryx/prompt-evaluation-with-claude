@@ -1,0 +1,26 @@
+[
+    {
+        "id": "cloudformation_python",
+        "task": "Write a Python function logical_ids(template) that lists the resource logical IDs in an AWS CloudFormation template.",
+        "solution_criteria": "The input is an already parsed dictionary. Return the keys of its Resources dictionary as a lexicographically sorted list of strings. Return [] when Resources is missing or empty. Ignore Outputs. Do not mutate the input. Assume valid dictionaries and string keys. No other validation or parsing is required.",
+        "correct": "def logical_ids(template):\n    return sorted(template.get('Resources', {}))",
+        "partial": "def logical_ids(template):\n    return list(template['Resources'])",
+        "incorrect": "def logical_ids(template):\n    return list(template.get('Outputs', {}).values())"
+    },
+    {
+        "id": "ec2_json",
+        "task": "Produce the JSON fragment for the Tags field of an EC2 instance configuration.",
+        "solution_criteria": "Return a JSON object with only a Tags key. Its array must contain exactly two objects, in either order. Each object has only the string fields Key and Value. The required pairs are Environment=test and Team=data. No other EC2 configuration is requested.",
+        "correct": "{\"Tags\":[{\"Key\":\"Environment\",\"Value\":\"test\"},{\"Key\":\"Team\",\"Value\":\"data\"}]}",
+        "partial": "{\"Tags\":[{\"Key\":\"Environment\",\"Value\":\"test\"}]}",
+        "incorrect": "{\"Region\":\"eu-west-1\"}"
+    },
+    {
+        "id": "s3_regex",
+        "task": "Write a Python regular expression for monthly report keys in an S3 bucket.",
+        "solution_criteria": "Supply the raw pattern for re.fullmatch. Match exactly reports/YYYY/MM.csv with a literal dot. Capture the four ASCII digits of the year in group 1 and the two ASCII digits of the month in group 2. Allow any four-digit year and only months 01 through 12. Match case sensitively.",
+        "correct": "reports/([0-9]{4})/(0[1-9]|1[0-2])\\.csv",
+        "partial": "reports/[0-9]{4}/[0-9]{2}\\.csv",
+        "incorrect": "images/([a-z]+)\\.png"
+    }
+]
