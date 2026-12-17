@@ -900,7 +900,11 @@ class FinalState(TypedDict):
 
 
 class RunResult(TypedDict):
-    """Summary returned after a live or demo invocation."""
+    """Identify a run and its outcome.
+
+    Both modes return a run ID and an absolute run directory. Demo runs
+    leave ``archive_path`` and ``download_link`` set to ``None``.
+    """
 
     run_id: str
     run_directory: str
@@ -1831,7 +1835,12 @@ def build_prompt_evaluation_agent(checkpoint_db: str = DEFAULT_CHECKPOINT_DB) ->
 
 
 def _generate_run_id() -> str:
-    """Return a filesystem-safe run identifier."""
+    """Generate a candidate ID for a live or demo run.
+
+    Returns:
+        A UTC timestamp followed by a random eight-digit hexadecimal suffix.
+        The caller reserves the ID by creating the run directory.
+    """
     timestamp: str = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     return f"{timestamp}-{uuid.uuid4().hex[:8]}"
 
@@ -1844,6 +1853,10 @@ def _create_run_directory(root: Path) -> tuple[str, Path]:
 
     Returns:
         The run ID and its newly created directory.
+
+    Raises:
+        OSError: If the parent or run directory cannot be created for a
+            reason other than a run ID collision.
     """
     root.mkdir(parents=True, exist_ok=True)
     while True:
@@ -1905,6 +1918,11 @@ def _prepare_live_run(
     Returns:
         tuple[str, Path, str, dict[str, Any], RunArtifactPaths]: Run ID,
         directory, resolved thread ID, manifest, and artifact paths.
+
+    Raises:
+        ValueError: If the resume ID or saved manifest is invalid.
+        FileNotFoundError: If the requested run directory or manifest is missing.
+        OSError: If the directory cannot be created or the manifest cannot be read.
     """
     root: Path = Path(runs_root).resolve()
 
@@ -1981,9 +1999,9 @@ def main(
 ) -> RunResult:
     """Run the LangGraph prompt-evaluation agent with iterative refinement.
 
-    The graph performs the same artifact-producing work as the previous
-    pipeline while LangGraph owns orchestration state, deterministic routing,
-    and SQLite-backed checkpointing.
+    Each demo replays the checked-in fixtures into a fresh directory under
+    ``demo_runs_root``. Even demos with the same thread name use separate SQLite
+    databases. Live runs can reopen a previous directory with ``resume_run_id``.
 
     Args:
         score_threshold (float): Target mean score (1–10). Refinement stops once
@@ -2017,10 +2035,13 @@ def main(
         demo_runs_root (str): Parent directory for isolated demo runs.
 
     Returns:
-        RunResult: Run identity, archive location, download URL, and status.
+        RunResult: Run ID, absolute output directory, status, stop reason,
+            and any live archive path and download link.
 
     Raises:
-        ValueError: If a demo requests a resume or an external checkpoint.
+        ValueError: If a demo requests a resume or checkpoint override, or
+            a live resume ID or manifest is invalid.
+        FileNotFoundError: If a requested live run or its manifest is missing.
     """
     if demo_mode and resume_run_id is not None:
         raise ValueError("--resume-run-id cannot be used with demo mode.")
@@ -2185,7 +2206,8 @@ def _build_parser() -> argparse.ArgumentParser:
     """Build the command-line parser for the prompt-evaluation agent.
 
     Returns:
-        argparse.ArgumentParser: Parser configured with all supported CLI flags.
+        argparse.ArgumentParser: Parser with separate output roots for live
+            runs (``--runs-root``) and demos (``--demo-runs-root``).
     """
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description="Prompt evaluation pipeline with iterative refinement."
@@ -2299,7 +2321,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
 @dataclass(frozen=True)
 class PipelineConfig:
-    """Typed command-line configuration for one pipeline invocation."""
+    """Store CLI settings for one invocation.
+
+    The evaluator selects ``demo_runs_root`` for fixture replay and
+    ``runs_root`` for new or resumed live runs.
+    """
 
     score_threshold: float
     max_iterations: int
@@ -2325,7 +2351,17 @@ def _parse_pipeline_config() -> PipelineConfig:
 
 
 def _run_cli(config: PipelineConfig) -> RunResult:
-    """Adapt CLI-only configuration and invoke the reusable pipeline API."""
+    """Run the evaluator with the CLI's storage and download settings.
+
+    Args:
+        config: Parsed options for one demo or live run.
+
+    Returns:
+        The evaluator's run summary, including the output directory.
+
+    Raises:
+        ValueError: If the requested mode and storage options are incompatible.
+    """
     return main(
         score_threshold=config.score_threshold,
         max_iterations=config.max_iterations,

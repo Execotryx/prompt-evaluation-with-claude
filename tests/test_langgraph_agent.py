@@ -187,7 +187,7 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertEqual(final_state.get("best_dataset"), refined_dataset)
 
     def test_demo_mode_runs_full_refinement_without_claude_client(self) -> None:
-        # A stale demo copy must not short-circuit the checked-in refinement sequence.
+        """Verify that offline replay replaces stale results and completes refinement."""
         demo = main.RunArtifactPaths.in_directory(self.root, prefix="demo_")
         self.write_json(demo.evaluation.name, results(10.0))
         refined_dataset = [{"task": "Task A", "solution_criteria": "Real refined criteria"}]
@@ -362,12 +362,24 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertTrue(Path(result["archive_path"] or "").exists())
 
     def test_concurrent_demos_isolate_artifacts_and_checkpoints(self) -> None:
+        """Verify overlapping short and full replays keep separate files and checkpoint histories."""
         fixtures = main.DEMO_SOURCE_ARTIFACTS.dataset.parent
         originals = {p.name: p.read_bytes() for p in fixtures.glob("*.json")}
         overlap = Barrier(2, timeout=10)
         replay = main._demo_dataset
 
         def start_together(output_file: str) -> list[dict[str, str]]:
+            """Wait for both demos to enter the dataset stage before either writes.
+
+            Args:
+                output_file: Dataset destination for the calling demo.
+
+            Returns:
+                The validated dataset copied into this demo's directory.
+
+            Raises:
+                threading.BrokenBarrierError: If the other demo misses the timeout.
+            """
             overlap.wait()
             return replay(output_file)
 
@@ -418,6 +430,7 @@ class LangGraphAgentTests(unittest.TestCase):
                     self.assertEqual(state[key], path)
 
     def test_failed_demo_retries_id_collision_without_touching_previous_run(self) -> None:
+        """Verify a failed replay leaves the existing run intact after an ID collision."""
         root = self.root / "custom-demos"
         with (
             patch.object(main, "_generate_run_id", side_effect=["first", "first", "second"]),
@@ -437,6 +450,7 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertFalse((root / "second" / "demo_best_dataset.json").exists())
 
     def test_demo_rejects_resume_and_shared_checkpoint_before_allocation(self) -> None:
+        """Verify invalid demo options fail before creating any files or directories."""
         root = self.root / "demos"
         with self.assertRaisesRegex(ValueError, "--resume-run-id"):
             main.main(demo_mode=True, demo_runs_root=str(root), resume_run_id="previous")
