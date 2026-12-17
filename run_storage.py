@@ -16,6 +16,7 @@ REFINED_SOLUTIONS_PATTERN: str = "refined_solutions_{iteration}.json"
 REFINED_EVALUATION_PATTERN: str = "refined_evaluation_results_{iteration}.json"
 DEFAULT_CHECKPOINT_DB: str = "langgraph_checkpoints.sqlite"
 DEFAULT_RUNS_ROOT: str = "runs"
+DEFAULT_DEMO_RUNS_ROOT: str = "demo_runs"
 RUN_MANIFEST_FILE: str = "run_manifest.json"
 RUN_ARCHIVE_FILE: str = "artifacts.zip"
 
