@@ -47,6 +47,7 @@ from run_storage import (
     BEST_DATASET_FILE,
     DATASET_FILE as INITIAL_DATASET_FILE,
     DEFAULT_CHECKPOINT_DB,
+    DEFAULT_DEMO_RUNS_ROOT,
     DEFAULT_RUNS_ROOT,
     EVALUATION_FILE as INITIAL_EVALUATION_FILE,
     RUN_ARCHIVE_FILE,
@@ -67,17 +68,7 @@ MAX_TOKENS: int = 1024
 SCORE_THRESHOLD: float = 9.5
 MAX_REFINEMENT_ITERATIONS: int = 10
 MAX_STAGNATION_ITERATIONS: int = 3
-DEMO_THREAD_ID: str = "prompt-evaluation-demo"
-DEMO_ARTIFACTS: RunArtifactPaths = RunArtifactPaths.in_directory(".", prefix="demo_")
 DEMO_SOURCE_ARTIFACTS: RunArtifactPaths = RunArtifactPaths.in_directory(Path(__file__).parent / "demo_data")
-DEMO_DATASET_FILE: str = str(DEMO_ARTIFACTS.dataset)
-DEMO_SOLUTIONS_FILE: str = str(DEMO_ARTIFACTS.solutions)
-DEMO_EVALUATION_FILE: str = str(DEMO_ARTIFACTS.evaluation)
-DEMO_BEST_DATASET_FILE: str = str(DEMO_ARTIFACTS.best_dataset)
-DEMO_REFINED_DATASET_PATTERN: str = str(DEMO_ARTIFACTS.refined_dataset_pattern)
-DEMO_REFINED_SOLUTIONS_PATTERN: str = str(DEMO_ARTIFACTS.refined_solutions_pattern)
-DEMO_REFINED_EVALUATION_PATTERN: str = str(DEMO_ARTIFACTS.refined_evaluation_pattern)
-DEMO_CHECKPOINT_DB: str = str(DEMO_ARTIFACTS.checkpoint)
 DEMO_SOURCE_DATASET_FILE: str = str(DEMO_SOURCE_ARTIFACTS.dataset)
 DEMO_SOURCE_SOLUTIONS_FILE: str = str(DEMO_SOURCE_ARTIFACTS.solutions)
 DEMO_SOURCE_EVALUATION_FILE: str = str(DEMO_SOURCE_ARTIFACTS.evaluation)
@@ -911,8 +902,8 @@ class FinalState(TypedDict):
 class RunResult(TypedDict):
     """Summary returned after a live or demo invocation."""
 
-    run_id: str | None
-    run_directory: str | None
+    run_id: str
+    run_directory: str
     archive_path: str | None
     download_link: str | None
     status: str
@@ -1840,9 +1831,29 @@ def build_prompt_evaluation_agent(checkpoint_db: str = DEFAULT_CHECKPOINT_DB) ->
 
 
 def _generate_run_id() -> str:
-    """Return a filesystem-safe unique live-run identifier."""
+    """Return a filesystem-safe run identifier."""
     timestamp: str = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     return f"{timestamp}-{uuid.uuid4().hex[:8]}"
+
+
+def _create_run_directory(root: Path) -> tuple[str, Path]:
+    """Reserve a fresh directory, retrying ID collisions across workers.
+
+    Args:
+        root: Absolute parent directory for the selected mode.
+
+    Returns:
+        The run ID and its newly created directory.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    while True:
+        run_id: str = _generate_run_id()
+        directory: Path = root / run_id
+        try:
+            directory.mkdir()
+            return run_id, directory
+        except FileExistsError:
+            continue
 
 
 def _validate_run_id(run_id: str) -> str:
@@ -1896,7 +1907,6 @@ def _prepare_live_run(
         directory, resolved thread ID, manifest, and artifact paths.
     """
     root: Path = Path(runs_root).resolve()
-    root.mkdir(parents=True, exist_ok=True)
 
     if resume_run_id is not None:
         run_id: str = _validate_run_id(resume_run_id)
@@ -1908,15 +1918,7 @@ def _prepare_live_run(
         resolved_thread_id: str = thread_id or str(manifest.get("thread_id") or run_id)
         return run_id, run_directory, resolved_thread_id, manifest, artifact_paths
 
-    while True:
-        run_id = _generate_run_id()
-        run_directory = root / run_id
-        try:
-            run_directory.mkdir()
-            break
-        except FileExistsError:
-            continue
-
+    run_id, run_directory = _create_run_directory(root)
     resolved_thread_id = thread_id or run_id
     manifest = {
         "run_id": run_id,
@@ -1925,13 +1927,12 @@ def _prepare_live_run(
         "status": "running",
         "thread_id": resolved_thread_id,
     }
-    resolved_directory: Path = run_directory.resolve()
     return (
         run_id,
-        resolved_directory,
+        run_directory,
         resolved_thread_id,
         manifest,
-        RunArtifactPaths.in_directory(resolved_directory),
+        RunArtifactPaths.in_directory(run_directory),
     )
 
 
@@ -1976,6 +1977,7 @@ def main(
     runs_root: str = DEFAULT_RUNS_ROOT,
     resume_run_id: str | None = None,
     download_link_provider: DownloadLinkProvider | None = None,
+    demo_runs_root: str = DEFAULT_DEMO_RUNS_ROOT,
 ) -> RunResult:
     """Run the LangGraph prompt-evaluation agent with iterative refinement.
 
@@ -1991,12 +1993,10 @@ def main(
             Defaults to the module-level ``MAX_REFINEMENT_ITERATIONS``.
         max_stagnation (int): Stop early after this many consecutive non-improving
             iterations. Defaults to the module-level ``MAX_STAGNATION_ITERATIONS``.
-        thread_id (str | None): LangGraph checkpoint thread ID used for
-            resumable runs. Defaults to the normal or demo thread based on
-            ``demo_mode``.
-        checkpoint_db (str | None): SQLite database path used for LangGraph
-            checkpoints. Defaults to the normal or demo database based on
-            ``demo_mode``.
+        thread_id (str | None): Checkpoint thread ID. Defaults to the run ID
+            for new runs and the saved thread for a live resume.
+        checkpoint_db (str | None): Override the live SQLite database path.
+            Demo checkpoints always stay in their run directory.
         dataset_token_multiplier (float): Multiplier applied to ``MAX_TOKENS``
             for dataset-generation model calls.
         solution_token_multiplier (float): Multiplier applied to ``MAX_TOKENS``
@@ -2013,30 +2013,34 @@ def main(
         runs_root (str): Parent directory for isolated live-run folders.
         resume_run_id (str | None): Existing live-run ID to resume.
         download_link_provider (DownloadLinkProvider | None): Strategy used to
-            create a downloadable link after the run archive is finalized.
+            create a downloadable link after the live run archive is finalized.
+        demo_runs_root (str): Parent directory for isolated demo runs.
 
     Returns:
         RunResult: Run identity, archive location, download URL, and status.
+
+    Raises:
+        ValueError: If a demo requests a resume or an external checkpoint.
     """
     if demo_mode and resume_run_id is not None:
         raise ValueError("--resume-run-id cannot be used with demo mode.")
 
-    run_id: str | None = None
-    run_directory: Path | None = None
+    if demo_mode and checkpoint_db is not None:
+        raise ValueError("Demo checkpoints are run-local. Use --demo-runs-root instead of --checkpoint-db.")
+
     manifest: dict[str, Any] | None = None
     archive_path: Path | None = None
 
     if demo_mode:
-        resolved_thread_id: str = thread_id or DEMO_THREAD_ID
-        resolved_checkpoint_db: str = checkpoint_db or DEMO_CHECKPOINT_DB
-        artifact_paths: RunArtifactPaths = DEMO_ARTIFACTS
+        run_id, run_directory = _create_run_directory(Path(demo_runs_root).resolve())
+        resolved_thread_id: str = thread_id or run_id
+        artifact_paths: RunArtifactPaths = RunArtifactPaths.in_directory(run_directory, prefix="demo_")
     else:
         run_id, run_directory, resolved_thread_id, manifest, artifact_paths = _prepare_live_run(
             runs_root,
             resume_run_id,
             thread_id,
         )
-        resolved_checkpoint_db = checkpoint_db or str(artifact_paths.checkpoint)
         manifest.update(
             {
                 "status": "running",
@@ -2052,13 +2056,13 @@ def main(
         )
         write_manifest(artifact_paths.manifest, manifest)
 
+    resolved_checkpoint_db: str = checkpoint_db or str(artifact_paths.checkpoint)
     print("=== LangGraph prompt-evaluation agent ===")
     if demo_mode:
         print("Mode: demo (no AI API calls)")
     else:
         print("Mode: live AI API")
-        print(f"Run ID: {run_id}")
-        print(f"Run directory: {run_directory}")
+    print(f"Run ID: {run_id}")
     print(f"Thread: {resolved_thread_id}")
     print(f"Checkpoint DB: {resolved_checkpoint_db}")
     print(
@@ -2159,10 +2163,9 @@ def main(
         print(f"Best dataset: {_state_value(final_state, 'best_dataset_file', BEST_DATASET_FILE)}")
 
     formed_download_link: str | None = None
-    if download_link_provider is not None and run_id is not None and archive_path is not None:
+    if download_link_provider is not None and archive_path is not None:
         formed_download_link = download_link_provider.create_download_link(run_id, archive_path)
-    if run_directory is not None:
-        print(f"Run directory: {run_directory}")
+    print(f"Run directory: {run_directory}")
     if formed_download_link is not None:
         print(f"Download link: {formed_download_link}")
     elif archive_path is not None:
@@ -2170,7 +2173,7 @@ def main(
 
     return {
         "run_id": run_id,
-        "run_directory": str(run_directory) if run_directory is not None else None,
+        "run_directory": str(run_directory),
         "archive_path": str(archive_path) if archive_path is not None else None,
         "download_link": formed_download_link,
         "status": status,
@@ -2215,19 +2218,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--thread-id",
         type=str,
         default=None,
-        help=(
-            "LangGraph checkpoint thread ID used for resumable runs "
-            f"(default: generated live run ID; demo: {DEMO_THREAD_ID})"
-        ),
+        help="LangGraph checkpoint thread ID (default: run ID or saved live thread)",
     )
     parser.add_argument(
         "--checkpoint-db",
         type=str,
         default=None,
-        help=(
-            "SQLite database path used for LangGraph checkpoints "
-            f"(default: run-local {DEFAULT_CHECKPOINT_DB}; demo: {DEMO_CHECKPOINT_DB})"
-        ),
+        help=f"override the live run's SQLite checkpoint path (default: run-local {DEFAULT_CHECKPOINT_DB})",
     )
     parser.add_argument(
         "--demo",
@@ -2240,6 +2237,12 @@ def _build_parser() -> argparse.ArgumentParser:
         type=str,
         default=DEFAULT_RUNS_ROOT,
         help=f"parent directory for isolated live runs (default: {DEFAULT_RUNS_ROOT})",
+    )
+    parser.add_argument(
+        "--demo-runs-root",
+        type=str,
+        default=DEFAULT_DEMO_RUNS_ROOT,
+        help=f"parent directory for isolated demo runs (default: {DEFAULT_DEMO_RUNS_ROOT})",
     )
     parser.add_argument(
         "--resume-run-id",
@@ -2312,6 +2315,7 @@ class PipelineConfig:
     evaluation_token_multiplier: float
     refinement_token_multiplier: float
     max_token_corrections: int
+    demo_runs_root: str = DEFAULT_DEMO_RUNS_ROOT
 
 
 def _parse_pipeline_config() -> PipelineConfig:
@@ -2335,6 +2339,7 @@ def _run_cli(config: PipelineConfig) -> RunResult:
         max_token_corrections=config.max_token_corrections,
         demo_mode=config.demo_mode,
         runs_root=config.runs_root,
+        demo_runs_root=config.demo_runs_root,
         resume_run_id=config.resume_run_id,
         download_link_provider=_cli_download_link_provider(config.download_base_url),
     )

@@ -3,7 +3,10 @@ import os
 import tempfile
 import unittest
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import chdir
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 
 import main
@@ -185,7 +188,8 @@ class LangGraphAgentTests(unittest.TestCase):
 
     def test_demo_mode_runs_full_refinement_without_claude_client(self) -> None:
         # A stale demo copy must not short-circuit the checked-in refinement sequence.
-        self.write_json(main.DEMO_EVALUATION_FILE, results(10.0))
+        demo = main.RunArtifactPaths.in_directory(self.root, prefix="demo_")
+        self.write_json(demo.evaluation.name, results(10.0))
         refined_dataset = [{"task": "Task A", "solution_criteria": "Real refined criteria"}]
         refined_results = results(8.0)
         source_dataset = self.write_json("source_evaluation_dataset.json", DATASET)
@@ -211,15 +215,15 @@ class LangGraphAgentTests(unittest.TestCase):
             "retry_stage": None,
             "last_error": None,
             "stop_reason": None,
-            "dataset_file": str(self.root / main.DEMO_DATASET_FILE),
-            "solutions_file": str(self.root / main.DEMO_SOLUTIONS_FILE),
-            "evaluation_file": str(self.root / main.DEMO_EVALUATION_FILE),
-            "best_dataset_file": str(self.root / main.DEMO_BEST_DATASET_FILE),
-            "refined_dataset_pattern": str(self.root / main.DEMO_REFINED_DATASET_PATTERN),
-            "refined_solutions_pattern": str(self.root / main.DEMO_REFINED_SOLUTIONS_PATTERN),
-            "refined_evaluation_pattern": str(self.root / main.DEMO_REFINED_EVALUATION_PATTERN),
+            "dataset_file": str(demo.dataset),
+            "solutions_file": str(demo.solutions),
+            "evaluation_file": str(demo.evaluation),
+            "best_dataset_file": str(demo.best_dataset),
+            "refined_dataset_pattern": str(demo.refined_dataset_pattern),
+            "refined_solutions_pattern": str(demo.refined_solutions_pattern),
+            "refined_evaluation_pattern": str(demo.refined_evaluation_pattern),
         }
-        graph = main.build_prompt_evaluation_agent(str(self.root / main.DEMO_CHECKPOINT_DB))
+        graph = main.build_prompt_evaluation_agent(str(demo.checkpoint))
 
         try:
             with (
@@ -231,7 +235,7 @@ class LangGraphAgentTests(unittest.TestCase):
                 patch.object(main, "DEMO_SOURCE_REFINED_SOLUTIONS_PATTERN", source_refined_solutions_pattern),
                 patch.object(main, "DEMO_SOURCE_REFINED_EVALUATION_PATTERN", source_refined_evaluation_pattern),
             ):
-                final_state = graph.invoke(state, {"configurable": {"thread_id": main.DEMO_THREAD_ID}})
+                final_state = graph.invoke(state, {"configurable": {"thread_id": "test-demo"}})
         finally:
             graph.checkpointer.conn.close()
 
@@ -240,10 +244,10 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertEqual(final_state.get("best_score"), 8.0)
 
         for name in (
-            main.DEMO_DATASET_FILE,
-            main.DEMO_SOLUTIONS_FILE,
-            main.DEMO_EVALUATION_FILE,
-            main.DEMO_BEST_DATASET_FILE,
+            demo.dataset.name,
+            demo.solutions.name,
+            demo.evaluation.name,
+            demo.best_dataset.name,
             "demo_refined_dataset_1.json",
             "demo_refined_solutions_1.json",
             "demo_refined_evaluation_results_1.json",
@@ -261,7 +265,7 @@ class LangGraphAgentTests(unittest.TestCase):
         ):
             self.assertFalse((self.root / name).exists(), name)
 
-        original_dataset = json.loads((self.root / main.DEMO_DATASET_FILE).read_text(encoding="utf-8"))
+        original_dataset = main.read_json(demo.dataset)
         copied_refined_dataset = json.loads((self.root / "demo_refined_dataset_1.json").read_text(encoding="utf-8"))
         copied_refined_results = json.loads((self.root / "demo_refined_evaluation_results_1.json").read_text(encoding="utf-8"))
         self.assertEqual(original_dataset, DATASET)
@@ -357,19 +361,88 @@ class LangGraphAgentTests(unittest.TestCase):
         self.assertEqual(manifest["error"], "RuntimeError: simulated failure")
         self.assertTrue(Path(result["archive_path"] or "").exists())
 
-    def test_demo_main_does_not_create_live_run_directory(self) -> None:
-        runs_root = self.root / "runs"
-        demo = main.RunArtifactPaths.in_directory(self.root, prefix="demo_")
-        with (
-            patch.object(main, "DEMO_ARTIFACTS", demo),
-            patch.object(main, "build_prompt_evaluation_agent", return_value=FakeMainGraph()),
-        ):
-            result = main.main(demo_mode=True, runs_root=str(runs_root))
+    def test_concurrent_demos_isolate_artifacts_and_checkpoints(self) -> None:
+        fixtures = main.DEMO_SOURCE_ARTIFACTS.dataset.parent
+        originals = {p.name: p.read_bytes() for p in fixtures.glob("*.json")}
+        overlap = Barrier(2, timeout=10)
+        replay = main._demo_dataset
 
-        self.assertTrue(demo.evaluation.is_file())
-        self.assertIsNone(result["run_id"])
-        self.assertIsNone(result["archive_path"])
-        self.assertFalse(runs_root.exists())
+        def start_together(output_file: str) -> list[dict[str, str]]:
+            overlap.wait()
+            return replay(output_file)
+
+        with (
+            chdir(self.root),
+            patch.dict(os.environ, {"ANTHROPIC_API_KEY": "unused"}),
+            patch.object(main, "ClaudeClient", side_effect=AssertionError("Unexpected model use")) as client,
+            patch.object(main, "_demo_dataset", side_effect=start_together),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            short = pool.submit(main.main, demo_mode=True, max_iterations=0)
+            full = pool.submit(main.main, demo_mode=True)
+            initial, refined = short.result(), full.result()
+
+        client.assert_not_called()
+        self.assertEqual(initial["stop_reason"], "max_iterations")
+        self.assertEqual(refined["stop_reason"], "stagnation")
+        self.assertNotEqual(initial["run_id"], refined["run_id"])
+        self.assertEqual({p.name for p in self.root.iterdir()}, {"demo_runs"})
+        self.assertEqual(originals, {p.name: p.read_bytes() for p in fixtures.glob("*.json")})
+
+        for result, passes, score, best in (
+            (initial, 0, 7.50, "evaluation_dataset.json"),
+            (refined, 8, 9.01, "refined_dataset_5.json"),
+        ):
+            directory = Path(result["run_directory"])
+            self.assertEqual(directory, self.root.resolve() / "demo_runs" / result["run_id"])
+            self.assertEqual(result["status"], "completed")
+            self.assertIsNone(result["archive_path"])
+            paths = main.RunArtifactPaths.in_directory(directory, prefix="demo_")
+            self.assertEqual(main.read_json(paths.best_dataset), json.loads(originals[best]))
+            for name, data in originals.items():
+                copy = directory / f"demo_{name}"
+                if passes == 0 and name.startswith("refined_"):
+                    self.assertFalse(copy.exists())
+                else:
+                    self.assertEqual(main.read_json(copy), json.loads(data))
+            self.assertTrue(paths.checkpoint.is_file())
+            with main.SqliteSaver.from_conn_string(str(paths.checkpoint)) as saver:
+                threads = saver.conn.execute("SELECT DISTINCT thread_id FROM checkpoints").fetchall()
+                self.assertEqual(threads, [(result["run_id"],)])
+                checkpoint = saver.get({"configurable": {"thread_id": result["run_id"]}})
+                assert checkpoint is not None
+                state = checkpoint["channel_values"]
+                self.assertEqual(state["iteration"], passes)
+                self.assertAlmostEqual(state["best_score"], score)
+                for key, path in paths.state_paths().items():
+                    self.assertEqual(state[key], path)
+
+    def test_failed_demo_retries_id_collision_without_touching_previous_run(self) -> None:
+        root = self.root / "custom-demos"
+        with (
+            patch.object(main, "_generate_run_id", side_effect=["first", "first", "second"]),
+            patch.object(main, "ClaudeClient", side_effect=AssertionError("Unexpected model use")) as client,
+        ):
+            first = main.main(demo_mode=True, demo_runs_root=str(root), max_iterations=0)
+            folder = Path(first["run_directory"])
+            saved = {p.name: p.read_bytes() for p in folder.iterdir()}
+            with patch.object(main, "DEMO_SOURCE_DATASET_FILE", str(self.root / "missing.json")):
+                second = main.main(demo_mode=True, demo_runs_root=str(root))
+
+        client.assert_not_called()
+        self.assertEqual(first["status"], "completed")
+        self.assertEqual(second["status"], "failed")
+        self.assertEqual(Path(second["run_directory"]), root.resolve() / "second")
+        self.assertEqual(saved, {p.name: p.read_bytes() for p in folder.iterdir()})
+        self.assertFalse((root / "second" / "demo_best_dataset.json").exists())
+
+    def test_demo_rejects_resume_and_shared_checkpoint_before_allocation(self) -> None:
+        root = self.root / "demos"
+        with self.assertRaisesRegex(ValueError, "--resume-run-id"):
+            main.main(demo_mode=True, demo_runs_root=str(root), resume_run_id="previous")
+        with self.assertRaisesRegex(ValueError, "--checkpoint-db"):
+            main.main(demo_mode=True, demo_runs_root=str(root), checkpoint_db=str(self.root / "shared.sqlite"))
+        self.assertEqual(list(self.root.iterdir()), [])
 
     def test_refine_dataset_uses_best_dataset_not_current_dataset(self):
         current_dataset = [{"task": "Task A", "solution_criteria": "Current criteria"}]

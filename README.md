@@ -11,7 +11,7 @@ uv sync --locked
 uv run --locked python main.py --demo
 ```
 
-The default demo finishes after eight refinement passes with a best mean score of **9.01**. It refreshes the generated `demo_*.json` files in the working directory from `demo_data/`.
+The default demo finishes after eight refinement passes with a best mean score of **9.01**. Each invocation replays `demo_data/` into a new `demo_runs/<run-id>/` directory and prints its location.
 
 For live requests, set `ANTHROPIC_API_KEY` in the environment or copy [`.env.example`](.env.example) to `.env` and fill in your [Anthropic API key](https://platform.claude.com/). Live runs use billable model calls.
 
@@ -45,10 +45,11 @@ uv run --locked python main.py --thread-id prompt-evaluation-dev --checkpoint-db
 | `--score` | `9.5` | Target mean evaluation score (1–10) |
 | `--iterations` | `10` | Maximum refinement iterations |
 | `--stagnation` | `3` | Stop after N consecutive non-improving iterations |
-| `--thread-id` | run ID | LangGraph checkpoint thread ID. Demo runs use `prompt-evaluation-demo`. |
+| `--thread-id` | run ID | LangGraph checkpoint thread ID. Live resumes default to the saved thread. |
 | `--checkpoint-db` | run-local | Override the live run's `langgraph_checkpoints.sqlite` path |
 | `--demo` | `False` | Replay the existing real-run artifacts without AI API calls |
 | `--runs-root` | `runs` | Parent directory for isolated live-run folders |
+| `--demo-runs-root` | `demo_runs` | Parent directory for isolated demo folders |
 | `--resume-run-id` | none | Resume an existing live run and reuse its artifacts/checkpoint |
 | `--download-base-url` | `DOWNLOAD_BASE_URL` | Public base URL used to form the run ZIP download URL |
 | `--dataset-token-multiplier` | `2.0` | Token multiplier for dataset generation |
@@ -72,7 +73,9 @@ The graph stops when the mean score reaches the `--score` threshold, `--iteratio
 
 If a model call is truncated with `stop_reason='max_tokens'`, the graph applies a corrective action before stopping: it increases the failed stage's token multiplier by exactly `1.0` and retries that same stage, up to `--max-token-corrections`.
 
-Demo mode runs the graph without constructing a Claude client. It uses the checked-in initial dataset, solutions, evaluations and numbered refinements. Its default checkpoint database is `demo_langgraph_checkpoints.sqlite`.
+Demo mode reads the checked-in fixtures without constructing a Claude client. Each call to `main(demo_mode=True)` returns a fresh `run_id` and an absolute `run_directory`. The ID is the default LangGraph thread. Each demo keeps its own `demo_*.json` files and `demo_langgraph_checkpoints.sqlite` in that directory, even when two callers specify the same thread name.
+
+Use `demo_runs_root` in Python or `--demo-runs-root` on the CLI to choose where demos are stored. For example, `main(demo_mode=True, demo_runs_root="replays")` writes to `replays/<run-id>/`. The `--checkpoint-db` and `--resume-run-id` options are live-only. Demos leave `archive_path` and `download_link` unset.
 
 Every live API invocation creates a fresh `runs/<run-id>/` directory. All generated JSON artifacts and the default SQLite checkpoint stay inside that folder, so concurrent runs cannot reuse or overwrite each other's caches. A completed or failed run writes `run_manifest.json` and `artifacts.zip`; the ZIP includes the manifest and JSON artifacts but excludes the checkpoint database.
 
@@ -122,13 +125,13 @@ Node state updates use `_stage_success(...)` and `_node_error(...)` so stale err
 | `best_dataset.json` | Best-scoring dataset across all iterations |
 | `langgraph_checkpoints.sqlite` | Default SQLite checkpoint database for LangGraph orchestration state |
 
-Demo mode reads the corresponding real-run fixtures from `demo_data/` and writes demo-prefixed copies: `demo_evaluation_dataset.json`, `demo_solutions.json`, `demo_evaluation_results.json`, `demo_refined_dataset_N.json`, `demo_refined_solutions_N.json`, `demo_refined_evaluation_results_N.json`, `demo_best_dataset.json`, and `demo_langgraph_checkpoints.sqlite`.
+Demo output under `demo_runs/<run-id>/` includes `demo_evaluation_dataset.json`, `demo_solutions.json`, `demo_evaluation_results.json`, `demo_refined_dataset_N.json`, `demo_refined_solutions_N.json`, `demo_refined_evaluation_results_N.json`, `demo_best_dataset.json`, and `demo_langgraph_checkpoints.sqlite`.
 
 Live-run output is stored under `runs/<run-id>/` and includes the normal JSON artifacts plus `run_manifest.json`, `artifacts.zip`, and the default `langgraph_checkpoints.sqlite`.
 
 ## Cleaning Up Runs
 
-Delete all run folders older than 24 hours:
+The cleanup script defaults to live runs. To preview demos older than 24 hours, run `uv run --locked python scripts/cleanup_runs.py --runs-root demo_runs --dry-run`. Omit `--dry-run` to delete them.
 
 ```bash
 uv run --locked python scripts/cleanup_runs.py

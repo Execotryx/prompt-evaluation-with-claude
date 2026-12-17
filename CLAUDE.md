@@ -74,7 +74,7 @@ The graph flow:
 
 Each refinement iteration writes numbered files (`refined_dataset_N.json`, `refined_solutions_N.json`, `refined_evaluation_results_N.json`). The best-scoring dataset is always saved to `best_dataset.json`.
 
-Demo mode (`--demo`) replays the real-run artifacts stored in `demo_data/` and never constructs `ClaudeClient`. It reads the initial files and each numbered refinement round from that folder, writes isolated root-level demo-prefixed copies (`demo_evaluation_dataset.json`, `demo_solutions.json`, `demo_evaluation_results.json`, `demo_refined_dataset_N.json`, `demo_refined_solutions_N.json`, `demo_refined_evaluation_results_N.json`, `demo_best_dataset.json`), and defaults to thread `prompt-evaluation-demo` with checkpoint database `demo_langgraph_checkpoints.sqlite`.
+Demo mode (`--demo`) replays the read-only fixtures in `demo_data/` without constructing `ClaudeClient`. Each invocation writes its `demo_*.json` copies and `demo_langgraph_checkpoints.sqlite` to a fresh `demo_runs/<run-id>/` directory and defaults to the run ID as its thread. Use `--demo-runs-root` to change the parent directory. Checkpoint overrides and resume are live-only.
 
 Every live API invocation creates `runs/<run-id>/` and stores all artifacts plus the default checkpoint there. Finalized successful and failed runs contain `run_manifest.json` and `artifacts.zip`. Core link generation is abstracted behind `DownloadLinkProvider`; the CLI adapts `--download-base-url` or `DOWNLOAD_BASE_URL` into `BaseUrlDownloadLinkProvider`. Use `--resume-run-id` to reopen an existing run. `scripts/cleanup_runs.py` removes all direct-child run folders older than 24 hours by default and supports `--dry-run`.
 
@@ -103,7 +103,7 @@ Use the Anthropic v2 Messages API with role-specific message dictionaries and `o
 
 Live stages reuse JSON artifacts in the selected run directory. A fresh invocation gets a new run ID and checkpoint thread by default. Use `--resume-run-id` to reuse an existing run. If an output needs regenerating, account for downstream cached results that depend on it.
 
-Demo mode validates the fixtures in `demo_data/` and refreshes each generated `demo_*.json` copy as the stage runs. Keep tests isolated by pointing `DEMO_ARTIFACTS` at a temporary directory when calling `main(demo_mode=True)`.
+Demo mode validates the fixtures in `demo_data/` and refreshes each generated `demo_*.json` copy as the stage runs. Pass a temporary directory as `demo_runs_root` when testing `main(demo_mode=True)`.
 
 Let `SqliteSaver` initialize and migrate its own tables. Use its typed serializer for checkpoint writes and close the connection when finished.
 
